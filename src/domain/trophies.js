@@ -1,5 +1,91 @@
 /** @file Defines curated collection trophies with 3-tier persona progression (Essentialist, Completionist, Sycophant) and dynamic qualification. */
 (function () {
+  /** @type {Record<string, string[]>} Registered joint trophy slugs and real catalog member names. */
+  window.collectionTrophyTeamMembers = {
+    "coen-brothers": ["Joel Coen", "Ethan Coen"],
+    wachowskis: ["Lana Wachowski", "Lilly Wachowski"],
+    daniels: ["Daniel Kwan", "Daniel Scheinert"],
+    "hughes-brothers": ["Albert Hughes", "Allen Hughes"],
+    "lord-miller": ["Phil Lord", "Christopher Miller"],
+    "the-philippou-brothers": ["Danny Philippou", "Michael Philippou"],
+    "the-welchmans": ["Hugh Welchman"],
+  };
+
+  /**
+   * Returns the registered joint trophy key for a real member name or legacy slug.
+   * @param {string} memberName Catalog member name or legacy name slug.
+   * @returns {string|null} Registered team key, or null for an individual.
+   */
+  window.collectionTrophyTeamId = function (memberName) {
+    const memberKey = (value) =>
+      String(value || "")
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/-/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    return (
+      Object.entries(window.collectionTrophyTeamMembers).find(([, members]) =>
+        members.some((name) => memberKey(name) === memberKey(memberName)),
+      )?.[0] || null
+    );
+  };
+
+  // Display titles only: tier keys and curator qualification stay stable.
+  /** @type {Record<string, Partial<Record<TrophyTierKey, string>>>} */
+  const tierTitleOverrides = {
+    "sergio-leone": {
+      essentialist: "The Good",
+      completionist: "The Bad",
+      sycophant: "The Ugly",
+    },
+    "christopher-nolan": {
+      essentialist: "The Pledge",
+      completionist: "The Turn",
+      sycophant: "The Prestige",
+    },
+    "charlie-kaufman": {
+      essentialist: "I'm Thinking of Watching Films",
+      completionist: "Completionisa",
+      sycophant: "Sycophancy, New York",
+    },
+    "alejandro-g-inarritu": {
+      essentialist: "False Chronicles of a Handful of Films",
+      completionist: "The Unexpected Virtue of Completion",
+      sycophant: "Amores Pelis",
+    },
+    "florian-zeller": {
+      essentialist: "The Father",
+      completionist: "The Son",
+      sycophant: "The Holy Ghost",
+    },
+    "william-peter-blatty": {
+      essentialist: "Blatty Hell",
+      completionist: "The Ninth Completion",
+      sycophant: "Legion",
+    },
+    "adam-elliot": {
+      essentialist: "Uncle",
+      completionist: "Cousin",
+      sycophant: "Brother",
+    },
+    "andrew-stanton": {
+      essentialist: "John Starter",
+      completionist: "Finding Andrew",
+      sycophant: "WATCH·E",
+    },
+    "george-a-romero": {
+      essentialist: "Essentialist of the Dead",
+      completionist: "Completionist of the Dead",
+      sycophant: "Sycophant of the Dead",
+    },
+    "satoshi-kon": {
+      essentialist: "Satoshi ON",
+      completionist: "Konpletionst",
+      sycophant: "Perfect View",
+    },
+  };
+
   /** @type {Object[]} Curated collection trophy definitions, built from curator rows by applyCollectionTrophies(). */
   window.collectionTrophiesRegistry = [];
 
@@ -287,13 +373,15 @@
       "Watch all features and every expanded project.",
     );
 
+    const tierTitles = tierTitleOverrides[def.id] || {};
+
     /** @type {CollectionTierProgress} */
     const essentialistTier = {
       tier: "essentialist",
-      title: "Essentialist",
-      personaTitle: ui("{personaName} Essentialist", {
-        personaName: def.personaName,
-      }),
+      title: tierTitles.essentialist || "Essentialist",
+      personaTitle:
+        tierTitles.essentialist ||
+        ui("{personaName} Essentialist", { personaName: def.personaName }),
       badge: "🥉",
       level: 1,
       scope: essentialScope,
@@ -311,10 +399,10 @@
     /** @type {CollectionTierProgress} */
     const completionistTier = {
       tier: "completionist",
-      title: "Completionist",
-      personaTitle: ui("{personaName} Completionist", {
-        personaName: def.personaName,
-      }),
+      title: tierTitles.completionist || "Completionist",
+      personaTitle:
+        tierTitles.completionist ||
+        ui("{personaName} Completionist", { personaName: def.personaName }),
       badge: "🥈",
       level: 2,
       scope: completionistScope,
@@ -333,10 +421,10 @@
     /** @type {CollectionTierProgress} */
     const sycophantTier = {
       tier: "sycophant",
-      title: "Sycophant",
-      personaTitle: ui("{personaName} Sycophant", {
-        personaName: def.personaName,
-      }),
+      title: tierTitles.sycophant || "Sycophant",
+      personaTitle:
+        tierTitles.sycophant ||
+        ui("{personaName} Sycophant", { personaName: def.personaName }),
       badge: "🥇",
       level: 3,
       scope: sycophantScope,
@@ -809,6 +897,29 @@
     const normFranchise = window.normalizeFranchiseId
       ? window.normalizeFranchiseId(key)
       : key;
+
+    // Teams share a trophy while catalog credits and person URLs keep their
+    // individual identities. Prefer the joint canon once it has been curated;
+    // without it, existing individual trophies continue to resolve normally.
+    if (entityType === "person") {
+      let member = key;
+      if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(key)) {
+        const person = Object.values(archive.peopleById || {}).find(
+          (entry) => entry.supabasePersonId === key || entry.id === key,
+        );
+        member = person?.name || person?.id || key;
+      }
+      const team = window.collectionTrophyTeamId(member);
+      const joint = team
+        ? (window.collectionTrophiesRegistry || []).find(
+            (col) =>
+              col.entityType === "person" &&
+              (col.id === team || col.entityId === team),
+          )
+        : null;
+      if (joint)
+        return window.resolveCollectionTrophyTiers(joint, archive, null);
+    }
 
     const def = (window.collectionTrophiesRegistry || []).find((col) => {
       if (col.id === key || col.entityId === key) {

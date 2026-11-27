@@ -57,8 +57,15 @@ function supabaseResilientFetch(url, options) {
     (typeof globalThis !== "undefined" && globalThis.fetch);
   if (!fetchFn) return fetch(url, options);
   if (!window.withRetry) return fetchFn(url, options);
+  // A dropped response cannot establish whether a mutation committed. Leave
+  // POST RPCs and other writes to their callers, rather than replaying them.
+  let method = String(options?.method || url?.method || "GET").toUpperCase();
+  if (!["GET", "HEAD"].includes(method)) return fetchFn(url, options);
+  let signal = options?.signal || url?.signal;
   return window.withRetry(
     async () => {
+      if (signal?.aborted)
+        throw signal.reason || new DOMException("Cancelled", "AbortError");
       let response = await fetchFn(url, options);
       if (
         response.status === 429 ||
@@ -83,9 +90,9 @@ function supabaseResilientFetch(url, options) {
       baseDelayMs: 300,
       maxDelayMs: 4000,
       shouldRetry(error) {
+        if (signal?.aborted || error?.name === "AbortError") return false;
         let status = Number(error?.status || error?.statusCode);
         return (
-          error?.name === "AbortError" ||
           error instanceof TypeError ||
           /load failed|network connection|network request failed|failed to fetch/i.test(
             error?.message || "",

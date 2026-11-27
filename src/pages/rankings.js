@@ -68,6 +68,7 @@
     return `<div class="period-edit-controls" aria-label="Ranking actions">
       <button type="button" class="sort-order-button" ${category === "watchlist" ? "data-watchlist-placement-open" : "data-ranking-placement-open"}>Place a film</button>
       <a class="sort-order-button" href="${merge}">Merge groups</a>
+      <a class="sort-order-button" href="merge.html?mode=stash&category=${category}">Stashes</a>
       <a class="sort-order-button" href="${review}">Review order</a>
       <a class="sort-order-button" href="${view}">View</a>
     </div>`;
@@ -285,7 +286,7 @@
     let rankings = storedRankings;
     let watchlist = workspace?.watchlist || [];
     let rewatch = (workspace?.watched || []).filter(
-      (row) => row.want_to_rewatch,
+      (row) => row.want_to_rewatch && !row.rewatch_is_stashed,
     );
 
     let totalCount;

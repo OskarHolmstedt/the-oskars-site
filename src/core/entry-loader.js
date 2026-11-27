@@ -516,6 +516,7 @@
       "personalAwards",
       "franchises",
       "franchiseWatchlist",
+      "catalogFilms",
       "ownProjects",
     ],
   };
@@ -1337,6 +1338,7 @@
     "ranking-review": ["workspace", "rankings", "profile"],
     merge: [
       "workspace",
+      "ranking-stashes",
       "watched",
       "watchlist",
       "catalog",

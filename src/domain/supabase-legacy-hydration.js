@@ -61,7 +61,7 @@
    * contract used by period Shared view, global search, and preview pages.
    * @param {Object[]} films Raw shared `films` rows with credit and membership joins.
    * @param {Object[]} [franchiseRows] Full shared franchise catalog.
-   * @returns {Record<string, Object>} TMDB-id-keyed shared film records.
+   * @returns {Record<string, Object>} Shared film records keyed by TMDB identity, falling back to the catalog UUID.
    */
   window.buildSharedFilmArchiveFromSupabase = function (
     films,
@@ -71,7 +71,7 @@
     let franchiseChains = buildFranchiseChains(franchiseRows);
     (films || []).forEach((film) => {
       let tmdbId = String(film.tmdb_tv_ref || film.tmdb_id || "");
-      if (!tmdbId) return;
+      if (!tmdbId && !film.id) return;
       let people = {};
       (film.credits || []).forEach((credit) => {
         let name = credit.people?.name;
@@ -92,7 +92,7 @@
         if (!people[id].professions.includes(profession))
           people[id].professions.push(profession);
       });
-      archive[tmdbId] = {
+      archive[tmdbId || film.id] = {
         id: film.id,
         tmdbId,
         title: film.title,

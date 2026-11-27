@@ -1,9 +1,10 @@
 /** @file Owns scoped rankings, local collection orders, and ranking review persistence. */
 
 (function () {
-  /** Reports whether a joined film can participate in feature-film rankings. @param {Object} entry Watched row or ranking entry joined with its film. @returns {boolean} Whether the title is eligible. */
+  /** Reports whether a joined film belongs in the active watched ranking. @param {Object} entry Watched row or ranking entry joined with its film. @returns {boolean} Whether the title is eligible. */
   window.supabaseRankingFilmEligible = function (entry) {
     return (
+      !entry?.ranking_is_stashed &&
       String(entry?.films?.type || "")
         .trim()
         .toLowerCase() !== "short"
@@ -369,6 +370,33 @@
       .supabaseWatchedItemsInOrder()
       .filter((other) => ratingKey(other) === ratingKey(row));
     let old = all.find((other) => other.film_id === filmId);
+    if (
+      !row.position ||
+      (beforeFilmId && !before?.position) ||
+      (afterFilmId && !after?.position)
+    ) {
+      let bucket = entries.filter((r) => ratingKey(r) === ratingKey(row));
+      let from = bucket.findIndex((r) => r.film_id === filmId);
+      let to = afterFilmId
+        ? bucket.findIndex((r) => r.film_id === afterFilmId)
+        : beforeFilmId
+          ? bucket.findIndex((r) => r.film_id === beforeFilmId) + 1
+          : 0;
+      if (from >= 0 && to >= 0) {
+        let [item] = bucket.splice(from, 1);
+        bucket.splice(to > from ? to - 1 : to, 0, item);
+      }
+      let slots = positionsFor(bucket, all);
+      await moveRows(bucket.map((r, i) => ({ ...r, position: slots[i] })));
+      for (let r of bucket)
+        Object.assign(
+          r,
+          window
+            .getSupabaseWorkspace()
+            ?.watched.find((other) => other.film_id === r.film_id),
+        );
+      return row.position;
+    }
     let actual = window.fractionalPositionBetween(
       before?.position || null,
       after?.position || null,

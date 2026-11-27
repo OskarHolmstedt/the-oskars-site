@@ -291,6 +291,8 @@
     "Not watched": { sv: "Inte sedd" },
     Trophies: { sv: "Troféer" },
     "Trophy cabinet": { sv: "Troféskåp" },
+    "Director cabinet": { sv: "Regissörsskåp" },
+    "Other trophies": { sv: "Övriga troféer" },
     "Three-tier cinephile milestones: Essentialist, Completionist, and Sycophant.":
       {
         sv: "Cinefila milstolpar i tre nivåer: Essentialist, Completionist och Sykofant.",
@@ -300,12 +302,6 @@
     "Trophy in progress": { sv: "Trofé påbörjad" },
     "All collection trophies unlocked!": {
       sv: "Alla samlingstroféer upplåsta!",
-    },
-    "Next milestone: {nextTier} ({watched} of {total} watched)": {
-      sv: "Nästa milstolpe: {nextTier} ({watched} av {total} sedda)",
-    },
-    "Aiming for {targetTier} ({watched} of {total} watched)": {
-      sv: "Siktar på {targetTier} ({watched} av {total} sedda)",
     },
     "Earned Collection Trophies": { sv: "Intjänade samlingstroféer" },
     "Persona titles unlocked": { sv: "Personatitlar upplåsta" },
@@ -1927,6 +1923,9 @@
     or: { sv: "eller" },
     "Undo last choice": { sv: "Ångra senaste val" },
     "Cancel merge": { sv: "Avbryt sammanslagning" },
+    "Last film in this group": { sv: "Sista filmen i gruppen" },
+    "+{count} more": { sv: "+{count} till" },
+    "Unknown film": { sv: "Okänd film" },
     "Use these changes": { sv: "Använd ändringarna" },
     "Export PDF slides": { sv: "Exportera PDF-bildspel" },
     "Awards ceremony": { sv: "Prisceremoni" },
@@ -2189,10 +2188,7 @@
     "Import a watchlist or start a project to track completion.": {
       sv: "Importera en watchlist eller starta ett projekt för att följa färdigställandet.",
     },
-    "All known films watched. Completion counts known films only — add missing entries to the watchlist to track true coverage.":
-      {
-        sv: "Alla kända filmer sedda. Färdigställandet räknar endast kända filmer — lägg till saknade filmer i watchlisten för att följa verklig täckning.",
-      },
+    "All known films watched.": { sv: "Alla kända filmer sedda." },
     "Award brackets": { sv: "Prisbrackets" },
     "How much of each imported award period's category slots are filled in — data entry, not watch progress.":
       {

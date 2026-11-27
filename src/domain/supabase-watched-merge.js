@@ -22,6 +22,7 @@
       [];
     let rated = rows.filter(
       (row) =>
+        !row.ranking_is_stashed &&
         Number.isInteger(row.films?.year) &&
         (row.rating || window.supabaseRankingRatingKey?.(row)),
     );
@@ -106,6 +107,7 @@
       [];
     let years = new Set();
     rows.forEach((row) => {
+      if (row.ranking_is_stashed) return;
       let year = row.films?.year;
       if (!Number.isInteger(year)) return;
       if (!row.rating && !window.supabaseRankingRatingKey?.(row)) return;
@@ -163,6 +165,7 @@
     let yearSet = new Set((years || []).map(Number));
 
     let eligible = rows.filter((row) => {
+      if (row.ranking_is_stashed) return false;
       let year = row.films?.year;
       if (!Number.isInteger(year) || !yearSet.has(Number(year))) return false;
       if (!row.rating && !window.supabaseRankingRatingKey?.(row)) return false;

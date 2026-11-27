@@ -302,8 +302,10 @@
    * the watched/watchlist rows, real ranks (read_ranking_positions), every
    * personal nomination on them (collaborators on the same films included),
    * their shared-catalog rows (the Unseen section) and this person's own
-   * projects - shaped as a `source` for the unchanged
-   * buildLegacyStateFromSupabaseHydration()/rebuildPeopleIndex() pipeline,
+   * projects. For registered joint trophies, personal reads also include the
+   * bundled canon's film IDs so partner-only works count toward qualification.
+   * The shared catalog remains scoped to this person's directed films. The
+   * returned source uses the unchanged legacy reshape and people-index pipeline,
    * so the person record it produces matches the complete read's.
    * @param {string} personId people.id uuid.
    * @returns {Promise<Object|null>} Scoped source plus `person`, or null if no such person.
@@ -338,9 +340,20 @@
       );
     if (recipientResult.error) throw recipientResult.error;
     let directedIds = (directedResult.data || []).map((row) => row.film_id);
+    // A joint trophy can include partner-only works. Include its bounded canon
+    // in the account-scoped personal reads so either member shows full progress.
+    let teamId = window.collectionTrophyTeamId?.(person.name);
+    let jointCanon = teamId
+      ? window.collectionTrophiesRegistry?.find(
+          (row) =>
+            row.entityType === "person" &&
+            (row.id === teamId || row.entityId === teamId),
+        )
+      : null;
     let filmIds = [
       ...new Set([
         ...directedIds,
+        ...(jointCanon?.films || []).map((film) => film.id),
         ...(recipientResult.data || []).map(
           (row) => row.personal_nominations?.film_id,
         ),

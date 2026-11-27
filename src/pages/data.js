@@ -62,16 +62,26 @@
       watchlistOrderGroups,
       watchedOrderGroups,
     ] = await Promise.all([
-      client
-        .from("award_reviews")
-        .select("year, category, status, reviewed_at")
-        .order("year")
-        .order("category"),
-      client
-        .from("entity_notes")
-        .select("entity_kind, entity_key, note, updated_at")
-        .order("entity_kind")
-        .order("entity_key"),
+      window.fetchAllSupabaseRows((count) =>
+        client
+          .from("award_reviews")
+          .select(
+            "year, category, status, reviewed_at",
+            count ? { count: "exact" } : undefined,
+          )
+          .order("year")
+          .order("category"),
+      ),
+      window.fetchAllSupabaseRows((count) =>
+        client
+          .from("entity_notes")
+          .select(
+            "entity_kind, entity_key, note, updated_at",
+            count ? { count: "exact" } : undefined,
+          )
+          .order("entity_kind")
+          .order("entity_key"),
+      ),
       window.fetchAllSupabaseRows((count) =>
         client
           .from("collection_ballots")
@@ -107,16 +117,14 @@
           .order("id"),
       ),
     ]);
-    if (awardReviews.error) throw awardReviews.error;
-    if (entityNotes.error) throw entityNotes.error;
     return {
       format: "the-oskars-supabase-backup",
       version: 1,
       exportedAt: new Date().toISOString(),
       data: {
         ...source(),
-        awardReviews: awardReviews.data,
-        entityNotes: entityNotes.data,
+        awardReviews,
+        entityNotes,
         collectionBallots,
         awardPoolExclusions,
         watchlistOrderGroups,
@@ -156,57 +164,6 @@
   async function deleteAll(client, table, column = "id") {
     let { error } = await client.from(table).delete().not(column, "is", null);
     if (error) throw error;
-  }
-
-  async function clearPersonalArchive(client) {
-    await deleteAll(client, "award_reviews", "category");
-    for (let table of [
-      "entity_notes",
-      "collection_ballots",
-      "award_pool_exclusions",
-      "tags",
-      "personal_awards",
-      "rankings",
-      "watchlist_order_groups",
-      "watchlist",
-      "watched",
-    ])
-      await deleteAll(client, table);
-  }
-
-  async function restoreFilmTags(client, userId, watchedRows) {
-    let rowsWithTags = (watchedRows || []).filter(
-      (row) => (row.films?.film_tags || []).length > 0,
-    );
-    for (let row of rowsWithTags) {
-      let names = [
-        ...new Set(
-          (row.films?.film_tags || [])
-            .map((item) => item.tags?.name)
-            .filter(Boolean),
-        ),
-      ];
-      if (!names.length) continue;
-      let { error: deleteError } = await client
-        .from("film_tags")
-        .delete()
-        .eq("film_id", row.film_id);
-      if (deleteError) throw deleteError;
-      for (let name of names) {
-        let { data: tag, error: tagError } = await client
-          .from("tags")
-          .upsert({ user_id: userId, name }, { onConflict: "user_id,name" })
-          .select("id")
-          .single();
-        if (tagError) throw tagError;
-        let { error } = await client.from("film_tags").insert({
-          user_id: userId,
-          film_id: row.film_id,
-          tag_id: tag.id,
-        });
-        if (error) throw error;
-      }
-    }
   }
 
   /**
@@ -412,199 +369,19 @@
 
   async function restoreBackup(value, mode) {
     validateBackupPayload(value);
-    let { client, user } = await readyClient();
-    let data = value.data || {};
+    let { client } = await readyClient();
     if (mode === "replace") {
       let safetyBackup = await backupValue();
       downloadJson(safetyBackup, stampedFilename("the-oskars-before-restore"));
-      await clearPersonalArchive(client);
     }
-
-    let watchedRows = (data.watched || []).map((row) => ({
-      user_id: user.id,
-      film_id: row.film_id,
-      rating: row.rating,
-      rating_modifier: row.rating_modifier,
-      ranking_group_id: row.ranking_group_id,
-      ranking_group_title: row.ranking_group_title,
-      suppress_all_time_rank: row.suppress_all_time_rank || false,
-      date_watched: row.date_watched,
-      review: row.review,
-      want_to_rewatch: Boolean(row.want_to_rewatch),
-      rewatch_tier: row.rewatch_tier,
-      rewatch_tier_modifier: row.rewatch_tier_modifier,
-      rewatch_position: row.rewatch_position ?? null,
-      music_score: row.music_score,
-      music_rating: row.music_rating,
-      music_rating_value: row.music_rating_value,
-      views: row.views,
-      platform: row.platform,
-      updated_at: new Date().toISOString(),
-    }));
-
-    const BATCH_SIZE = 200;
-    for (let from = 0; from < watchedRows.length; from += BATCH_SIZE) {
-      let batch = watchedRows.slice(from, from + BATCH_SIZE);
-      let { error } = await client
-        .from("watched")
-        .upsert(batch, { onConflict: "user_id,film_id" });
-      if (error) throw error;
-    }
-
-    let watchlistRows = (data.watchlist || []).map((row) => ({
-      user_id: user.id,
-      film_id: row.film_id,
-      tier: row.tier,
-      tier_modifier: row.tier_modifier,
-      position: row.position,
-      reason: row.reason,
-      added_at: row.added_at,
-      updated_at: new Date().toISOString(),
-    }));
-
-    for (let from = 0; from < watchlistRows.length; from += BATCH_SIZE) {
-      let batch = watchlistRows.slice(from, from + BATCH_SIZE);
-      let { error } = await client
-        .from("watchlist")
-        .upsert(batch, { onConflict: "user_id,film_id" });
-      if (error) throw error;
-    }
-    for (
-      let from = 0;
-      from < (data.watchlistOrderGroups || []).length;
-      from += BATCH_SIZE
-    ) {
-      let batch = data.watchlistOrderGroups
-        .slice(from, from + BATCH_SIZE)
-        .map((group) => ({
-          user_id: user.id,
-          tier: group.tier,
-          kind: group.kind,
-          years: [...group.years].sort((a, b) => a - b),
-          film_ids: group.film_ids,
-        }));
-      let { error } = await client
-        .from("watchlist_order_groups")
-        .upsert(batch, { onConflict: "user_id,tier,kind,years" });
-      if (error) throw error;
-    }
-    // Apply positions after rating updates, whose trigger deliberately resets placement.
-    let positioned = (data.watched || []).filter((row) =>
-      Object.hasOwn(row, "position"),
-    );
-    for (let from = 0; from < positioned.length; from += BATCH_SIZE) {
-      let { error } = await client.from("watched").upsert(
-        positioned.slice(from, from + BATCH_SIZE).map((row) => ({
-          user_id: user.id,
-          film_id: row.film_id,
-          position: row.position,
-          updated_at: new Date().toISOString(),
-        })),
-        { onConflict: "user_id,film_id" },
-      );
-      if (error) throw error;
-    }
-    for (let group of data.watchedOrderGroups || []) {
-      let { error } = await client.from("watched_order_groups").upsert(
-        {
-          user_id: user.id,
-          rating_key: group.rating_key,
-          kind: group.kind,
-          years: [...group.years].sort((a, b) => a - b),
-          film_ids: group.film_ids,
-        },
-        { onConflict: "user_id,rating_key,kind,years" },
-      );
-      if (error) throw error;
-    }
-    await restoreFilmTags(client, user.id, data.watched);
-    for (let ranking of (positioned.length ? [] : data.rankings || []).filter(
-      (row) => row.scope_type === "allTime",
-    )) {
-      let { error } = await client.rpc("replace_ranking_order", {
-        p_scope: ranking.scope,
-        p_scope_type: ranking.scope_type,
-        p_entries: (ranking.ranking_entries || []).map((entry, index) => ({
-          ...entry,
-          position:
-            entry.position || String((index + 1) * 1000).padStart(12, "0"),
-        })),
-      });
-      if (error) throw error;
-    }
-    for (let award of data.personalAwards || []) {
-      let categories = new Set(
-        (award.personal_nominations || []).map((entry) => entry.category),
-      );
-      for (let category of categories) {
-        let nominations = (award.personal_nominations || [])
-          .filter((entry) => entry.category === category)
-          .map((entry) => ({
-            film_id: entry.film_id,
-            placement: entry.placement,
-            detail: entry.detail || "",
-            recipients: (entry.personal_nomination_recipients || []).map(
-              (recipient) => recipient.recipient_name,
-            ),
-          }));
-        let { error } = await client.rpc("replace_personal_award_category", {
-          p_scope: award.scope,
-          p_scope_type: award.scope_type,
-          p_category: category,
-          p_nominations: nominations,
-        });
-        if (error) throw error;
-      }
-    }
-    if (data.awardPoolExclusions?.length) {
-      let { error } = await client.from("award_pool_exclusions").upsert(
-        data.awardPoolExclusions.map((row) => ({
-          year: row.year,
-          film_id: row.film_id,
-        })),
-        { onConflict: "user_id,year,film_id", ignoreDuplicates: true },
-      );
-      if (error) throw error;
-    }
-    if (data.awardReviews?.length) {
-      let { error } = await client.from("award_reviews").upsert(
-        data.awardReviews.map((row) => ({
-          year: row.year,
-          category: row.category,
-          status: row.status,
-          reviewed_at: row.reviewed_at,
-        })),
-        { onConflict: "user_id,year,category" },
-      );
-      if (error) throw error;
-    }
-    if (data.collectionBallots?.length) {
-      let { error } = await client.from("collection_ballots").upsert(
-        data.collectionBallots.map((row) => ({
-          collection_type: row.collection_type,
-          collection_id: row.collection_id,
-          collection_name: row.collection_name,
-          nominations: row.nominations,
-          reviews: row.reviews,
-        })),
-        { onConflict: "user_id,collection_type,collection_id" },
-      );
-      if (error) throw error;
-    }
-    if (data.entityNotes?.length) {
-      let { error } = await client.from("entity_notes").upsert(
-        data.entityNotes.map((row) => ({
-          entity_kind: row.entity_kind,
-          entity_key: row.entity_key,
-          note: row.note,
-          updated_at: row.updated_at,
-        })),
-        { onConflict: "user_id,entity_kind,entity_key" },
-      );
-      if (error) throw error;
-    }
-    if (data.googleSheetsSpreadsheetId) {
-      persistConnectedSheet(data.googleSheetsSpreadsheetId);
+    let { error } = await client.rpc("restore_personal_archive", {
+      p_data: value.data,
+      p_mode: mode,
+    });
+    if (error) throw error;
+    window.invalidateCachedSupabaseHydrationSource?.();
+    if (value.data.googleSheetsSpreadsheetId) {
+      persistConnectedSheet(value.data.googleSheetsSpreadsheetId);
     }
   }
 

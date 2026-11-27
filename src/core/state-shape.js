@@ -1174,6 +1174,8 @@
  * @property {Array<{filmId: string, rank: number|null, direct: boolean}>} otherFilms
  *   Standalone watched entries rolled up through the ancestor chain.
  * @property {Array<{itemId: string, rank: number|null, direct: boolean}>} watchlistFilms
+ * @property {Array<{filmId: string, rank: number|null, direct: boolean}>} unseenFilms
+ *   Catalog-only entries, included when requested by the franchise detail page.
  * @property {RatingStatistics} ratingStatistics Rolled-up watched-film rating statistics.
  */
 
@@ -1352,6 +1354,7 @@
  * @property {Record<string, FranchiseRecord>} franchisesById Derived lazily;
  *   use `ensureFranchiseIndex()`.
  * @property {number} franchiseIndexVersion
+ * @property {number} franchiseIndexCatalogVersion Shared archive version, or -1 when omitted.
  * @property {{years: Record<string, {films: PeriodFilmEntry[]}>, decades: Record<string, {films: PeriodFilmEntry[]}>, centuries: Record<string, {films: PeriodFilmEntry[]}>, allTime: {films: PeriodFilmEntry[]}}} periods
  *   Derived period index of lightweight film entries.
  * @property {number} [aggregateVersion] Incremented on every aggregate rebuild.
@@ -1437,6 +1440,7 @@ window.createEmptyState = function () {
     creditSubjectsVersion: -1,
     franchisesById: {},
     franchiseIndexVersion: -1,
+    franchiseIndexCatalogVersion: -1,
     periods: { years: {}, decades: {}, centuries: {}, allTime: { films: [] } },
   };
 };
@@ -1706,8 +1710,8 @@ window.canonicalDataRevision = function (canonical) {
  * Progression status and requirements for one tier of a collection trophy.
  * @typedef {Object} CollectionTierProgress
  * @property {TrophyTierKey} tier Tier key.
- * @property {string} title Tier title ('Essentialist', 'Completionist', or 'Sycophant').
- * @property {string} personaTitle Persona milestone title (e.g. 'Nolan Essentialist').
+ * @property {string} title Custom display title or default tier name ('Essentialist', 'Completionist', or 'Sycophant').
+ * @property {string} personaTitle Custom display title or default persona milestone title (e.g. 'Nolan Essentialist').
  * @property {string} badge Ornamental badge emoji ('🥉', '🥈', or '🥇').
  * @property {number} level Progression level (1 for essentialist, 2 for completionist, 3 for sycophant).
  * @property {string} scope Localizable scope description.

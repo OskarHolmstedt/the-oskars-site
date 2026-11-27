@@ -282,6 +282,8 @@
     ["watchlist", "*", ["position", "id"]],
     ["watchlist_order_groups", "*", ["id"]],
     ["watched_order_groups", "*", ["id"]],
+    ["ranking_stashes", "*", ["id"]],
+    ["ranking_stash_entries", "*", ["id"]],
     ["tags", "*", ["id"]],
     ["film_tags", "*", ["film_id", "tag_id"]],
     ["rankings", "*, ranking_entries(*)", ["id"]],
@@ -323,6 +325,16 @@
           let query = client
             .from(table)
             .select(select, withCount ? { count: "exact" } : undefined);
+          if (table === "profiles") {
+            query = query.eq("id", authState.user.id);
+          } else if (table === "user_follows") {
+            // Both incoming and outgoing links cascade when this account is deleted.
+            query = query.or(
+              `follower_id.eq.${authState.user.id},following_id.eq.${authState.user.id}`,
+            );
+          } else {
+            query = query.eq("user_id", authState.user.id);
+          }
           for (let column of orderColumns) query = query.order(column);
           return query;
         }),

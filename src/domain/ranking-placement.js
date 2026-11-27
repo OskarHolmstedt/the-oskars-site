@@ -46,7 +46,7 @@
     return (window.getSupabaseWorkspace()?.watched || [])
       .filter((row) =>
         category === "rewatchlist"
-          ? row.want_to_rewatch
+          ? row.want_to_rewatch && !row.rewatch_is_stashed
           : window.supabaseRankingFilmEligible(row),
       )
       .slice()

@@ -172,7 +172,8 @@ window.franchiseCompletion = function (franchise) {
   let watchedCount =
     (franchise?.films?.length || 0) + (franchise?.otherFilms?.length || 0);
   let watchlistCount = franchise?.watchlistFilms?.length || 0;
-  let total = watchedCount + watchlistCount;
+  let unseenCount = franchise?.unseenFilms?.length || 0;
+  let total = watchedCount + watchlistCount + unseenCount;
   let percent = total ? Math.round((watchedCount / total) * 100) : 0;
   let nextEntry = (franchise?.watchlistFilms || [])[0] || null;
   let nextItem = nextEntry
@@ -181,6 +182,7 @@ window.franchiseCompletion = function (franchise) {
   return {
     watchedCount,
     watchlistCount,
+    unseenCount,
     total,
     percent,
     nextEntry,
@@ -250,6 +252,9 @@ window.franchiseRepresentativeFilm = function (franchise) {
     )
     .filter(Boolean);
   let otherEntries = window.franchiseOtherFilms(franchise);
+  let unseenEntries = (franchise?.unseenFilms || [])
+    .map((entry) => window.OSKARS_SHARED_FILM_ARCHIVE_BY_ID?.[entry.filmId])
+    .filter(Boolean);
   function posterReady(film) {
     return window.normalizePosterRecord?.(film?.poster);
   }
@@ -282,16 +287,21 @@ window.franchiseRepresentativeFilm = function (franchise) {
     .filter(posterReady)
     .sort(releaseOrder)[0];
   if (watchlistWithPoster) return watchlistWithPoster;
+  let unseenWithPoster = unseenEntries
+    .filter(posterReady)
+    .sort(releaseOrder)[0];
+  if (unseenWithPoster) return unseenWithPoster;
   return (
     archiveEntries.sort(allTimeOrder)[0] ||
     otherEntries.sort(releaseOrder)[0] ||
     watchlistEntries.sort(releaseOrder)[0] ||
+    unseenEntries.sort(releaseOrder)[0] ||
     null
   );
 };
 
-/** Rebuilds direct and inherited franchise records. @returns {Record<string, FranchiseRecord>} Franchise index. */
-window.rebuildFranchiseIndex = function () {
+/** Rebuilds direct and inherited franchise records. @param {{includeCatalog?: boolean}} [options] Whether to include unseen catalog films. @returns {Record<string, FranchiseRecord>} Franchise index. */
+window.rebuildFranchiseIndex = function ({ includeCatalog = false } = {}) {
   let done = window.startOskarsPerformance?.("rebuildFranchiseIndex");
   let franchises = {};
   let watchedOtherById = new Map(
@@ -324,6 +334,7 @@ window.rebuildFranchiseIndex = function () {
       _films: new Map(),
       _otherFilms: new Map(),
       _watchlistFilms: new Map(),
+      _unseenFilms: new Map(),
       sourceUrl: state.franchiseLinks?.[id] || "",
     });
   }
@@ -386,6 +397,8 @@ window.rebuildFranchiseIndex = function () {
       if (!parent) continue;
       if (kind === "watchlist")
         addWatchlistFilm(parent, filmOrItem, null, false);
+      else if (kind === "unseen")
+        addUnseenFilm(parent, filmOrItem, null, false);
       else if (kind === "other") addOtherFilm(parent, filmOrItem, null, false);
       else addFilm(parent, filmOrItem, null, false);
       queue.push(...parent.parentIds);
@@ -430,6 +443,31 @@ window.rebuildFranchiseIndex = function () {
       direct,
     );
   }
+  function addUnseenFilm(franchise, film, rank, direct) {
+    upsertFranchiseMember(
+      franchise._unseenFilms,
+      film.id,
+      "filmId",
+      rank,
+      direct,
+    );
+  }
+
+  let ownedCatalogIds = new Set();
+  if (includeCatalog) {
+    Object.values(state.filmsById || {})
+      .concat(state.watchedOther || [], state.watchlist || [])
+      .forEach((record) => {
+        ownedCatalogIds.add(record.supabaseFilmId || record.id);
+        let shared = window.sharedArchiveFilmForPersonalRecord(record);
+        if (shared) ownedCatalogIds.add(shared.id);
+      });
+  }
+  let unseenFilms = includeCatalog
+    ? Object.values(window.OSKARS_SHARED_FILM_ARCHIVE || {}).filter(
+        (film) => film.id && !ownedCatalogIds.has(film.id),
+      )
+    : [];
 
   let eligibleFilms = Object.values(state.filmsById || {}).filter((film) =>
     /^\d{4}$/.test(String(film.year || "")),
@@ -469,6 +507,16 @@ window.rebuildFranchiseIndex = function () {
     });
   });
 
+  unseenFilms.forEach((film) => {
+    window
+      .normalizeFranchiseMemberships(film.franchises)
+      .forEach((membership) => {
+        let franchise = ensure(membership.id, membership.name);
+        addUnseenFilm(franchise, film, membership.rank, true);
+        addParent(franchise, membership);
+      });
+  });
+
   // Pass 2: every edge now exists, so roll each direct membership up
   // through its full (possibly multi-level) ancestor chain.
   eligibleFilms.forEach((film) => {
@@ -490,6 +538,15 @@ window.rebuildFranchiseIndex = function () {
       let franchise = franchises[membership.id];
       if (franchise) rollUpToAncestors(franchise, item, "watchlist");
     });
+  });
+
+  unseenFilms.forEach((film) => {
+    window
+      .normalizeFranchiseMemberships(film.franchises)
+      .forEach((membership) => {
+        let franchise = franchises[membership.id];
+        if (franchise) rollUpToAncestors(franchise, film, "unseen");
+      });
   });
 
   Object.values(franchises).forEach((franchise) => {
@@ -541,20 +598,31 @@ window.rebuildFranchiseIndex = function () {
         )
         .filter(Boolean),
     );
+    franchise.unseenFilms = [...franchise._unseenFilms.values()];
     delete franchise._films;
     delete franchise._otherFilms;
     delete franchise._watchlistFilms;
+    delete franchise._unseenFilms;
   });
   state.franchisesById = franchises;
   state.franchiseIndexVersion = Number(state.aggregateVersion) || 0;
+  state.franchiseIndexCatalogVersion = includeCatalog
+    ? window.OSKARS_SHARED_FILM_ARCHIVE_VERSION || 0
+    : -1;
   done?.(`${Object.keys(franchises).length} franchises`);
   return franchises;
 };
 
-/** Returns the current franchise index, rebuilding when stale. @returns {Record<string, FranchiseRecord>} Franchise index. */
-window.ensureFranchiseIndex = function () {
+/** Returns the current franchise index, rebuilding when stale. @param {{includeCatalog?: boolean}} [options] Whether unseen catalog films are required. @returns {Record<string, FranchiseRecord>} Franchise index. */
+window.ensureFranchiseIndex = function ({ includeCatalog = false } = {}) {
   let version = Number(state.aggregateVersion) || 0;
-  if (state.franchiseIndexVersion === version && state.franchisesById)
+  let catalogVersion = window.OSKARS_SHARED_FILM_ARCHIVE_VERSION || 0;
+  if (
+    state.franchiseIndexVersion === version &&
+    (state.franchiseIndexCatalogVersion === catalogVersion ||
+      (!includeCatalog && state.franchiseIndexCatalogVersion === -1)) &&
+    state.franchisesById
+  )
     return state.franchisesById;
-  return window.rebuildFranchiseIndex();
+  return window.rebuildFranchiseIndex({ includeCatalog });
 };

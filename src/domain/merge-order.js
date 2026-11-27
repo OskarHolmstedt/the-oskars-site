@@ -84,6 +84,77 @@
     );
   }
 
+  // How many upcoming films each side's fanned deck and up-next list show.
+  const MERGE_DECK_SIZE = 3;
+
+  // Merge items are watched/watchlist rows ({films}), {film} wrappers, or
+  // bare film objects depending on the page.
+  function mergeItemFilm(item) {
+    let film = item?.films || item?.film || item;
+    return film && typeof film === "object" ? film : {};
+  }
+
+  function mergeItemPosterHtml(item, escape, placeholderTag) {
+    let film = mergeItemFilm(item);
+    let posterUrl = film.poster_url || film.poster?.url;
+    return posterUrl
+      ? `<img src="${escape(posterUrl)}" alt="" loading="lazy" decoding="async">`
+      : `<${placeholderTag} class="film-poster-placeholder-art" aria-hidden="true">🎬</${placeholderTag}>`;
+  }
+
+  /**
+   * Renders the fanned deck of upcoming posters behind one compare card,
+   * nearest film on top.
+   * @param {Array} upcoming Upcoming items for the card's side, nearest first.
+   * @param {'a'|'b'} side Which side's card the deck belongs to.
+   * @param {Function} escape HTML-escaping function.
+   * @returns {string} Deck HTML, or "" when no film is upcoming.
+   */
+  window.renderMergeDeckUnderlay = function (upcoming, side, escape) {
+    let items = (upcoming || []).slice(0, MERGE_DECK_SIZE);
+    if (!items.length) return "";
+    let cardsHtml = items
+      .map(
+        (item, index) =>
+          `<div class="watchlist-merge-deck-underlay-card watchlist-merge-deck-underlay-card--${index + 1} watchlist-merge-deck-underlay-card--${side}">
+            <div class="watchlist-merge-deck-underlay-poster">${mergeItemPosterHtml(item, escape, "div")}</div>
+          </div>`,
+      )
+      .reverse()
+      .join("");
+    return `<div class="watchlist-merge-deck-underlay" aria-hidden="true">${cardsHtml}</div>`;
+  };
+
+  function renderMergeUpNext(upcoming, remaining, side, escape, ui) {
+    let shown = upcoming.slice(0, MERGE_DECK_SIZE);
+    if (!shown.length) {
+      return `<div class="watchlist-merge-upnext watchlist-merge-upnext--${side}">
+        <p class="watchlist-merge-upnext-empty">${escape(ui("Last film in this group"))}</p>
+      </div>`;
+    }
+    let more = Math.max(0, (remaining || 0) - 1 - shown.length);
+    let itemsHtml = shown
+      .map((item) => {
+        let film = mergeItemFilm(item);
+        let year = film.year
+          ? ` <span class="watchlist-merge-upnext-year">(${escape(film.year)})</span>`
+          : "";
+        return `<li class="watchlist-merge-upnext-item">
+          <span class="watchlist-merge-upnext-thumb" aria-hidden="true">${mergeItemPosterHtml(item, escape, "span")}</span>
+          <span class="watchlist-merge-upnext-text"><span class="watchlist-merge-upnext-title">${escape(film.title || ui("Unknown film"))}</span>${year}</span>
+        </li>`;
+      })
+      .join("");
+    let moreHtml = more
+      ? `<p class="watchlist-merge-upnext-more">${escape(ui("+{count} more", { count: more }))}</p>`
+      : "";
+    return `<div class="watchlist-merge-upnext watchlist-merge-upnext--${side}">
+      <p class="watchlist-merge-upnext-label" id="merge-upnext-${side}">${escape(ui("Up next"))}</p>
+      <ol class="watchlist-merge-upnext-list" aria-labelledby="merge-upnext-${side}">${itemsHtml}</ol>
+      ${moreHtml}
+    </div>`;
+  }
+
   /**
    * Returns up to `limit` upcoming items for one side of a merge session,
    * spanning remaining items in the active shelf as well as subsequent shelves.
@@ -124,11 +195,13 @@
 
   /**
    * Renders the pairwise comparison step shared by every merge-tool page:
-   * two cards side by side with an undo/cancel action row. watchlist-
-   * merge.html and local-rank-merge.html render genuinely different card
-   * content (a tier badge and linked director vs. a plain film card), so
-   * the caller supplies its own per-item card renderer rather than this
-   * function guessing at a shared shape.
+   * two cards side by side, each followed by its group's up-next list, with
+   * an undo/cancel action row. watchlist-merge.html and
+   * local-rank-merge.html render genuinely different card content (a tier
+   * badge and linked director vs. a plain film card), so the caller supplies
+   * its own per-item card renderer rather than this function guessing at a
+   * shared shape; card renderers draw their deck with
+   * `renderMergeDeckUnderlay(meta.upcoming, side, escape)`.
    * @param {Object} session Active merge session from `createMergeSession`.
    * @param {Function} renderCard Renders one side's card: (item, side) => string.
    * @param {Object} [options] Rendering options.
@@ -158,8 +231,16 @@
       remainingA = totalRemA;
       remainingB = totalRemB;
     }
-    let upcomingA = window.mergeSessionUpcomingItems(session, "a", 2);
-    let upcomingB = window.mergeSessionUpcomingItems(session, "b", 2);
+    let upcomingA = window.mergeSessionUpcomingItems(
+      session,
+      "a",
+      MERGE_DECK_SIZE,
+    );
+    let upcomingB = window.mergeSessionUpcomingItems(
+      session,
+      "b",
+      MERGE_DECK_SIZE,
+    );
     let cardA = renderCard(session.listA[session.pointerA], "a", {
       remaining: remainingA,
       total: session.listA.length,
@@ -182,7 +263,7 @@
       a: window.uiCount?.(remainingA, "film", "films") || `${remainingA} films`,
       b: window.uiCount?.(remainingB, "film", "films") || `${remainingB} films`,
     });
-    return `<section class="watchlist-merge-compare" data-watchlist-merge-compare>
+    return `<section class="watchlist-merge-compare" data-watchlist-merge-compare data-merge-patch>
       <div class="watchlist-merge-compare-header">
         <p class="watchlist-merge-progress">${escape(ui("Which one ranks higher?"))} · <span class="watchlist-merge-counts">${escape(progressText)}</span></p>
         <div class="watchlist-merge-keyboard-hints" aria-hidden="true">
@@ -191,16 +272,142 @@
           <span class="merge-key-hint"><kbd>Z</kbd> ${escape(ui("Undo"))}</span>
         </div>
       </div>
-      <div class="watchlist-merge-choice">
+      <div class="watchlist-merge-choice" data-merge-patch>
         ${cardA}
+        ${renderMergeUpNext(upcomingA, remainingA, "a", escape, ui)}
         <div class="watchlist-merge-vs" aria-label="${escape(ui("or"))}"><span>VS</span></div>
         ${cardB}
+        ${renderMergeUpNext(upcomingB, remainingB, "b", escape, ui)}
       </div>
       <div class="watchlist-merge-compare-actions">
         <button type="button" class="sort-order-button" data-merge-undo${session.history.length ? "" : " disabled"}>${escape(ui("Undo last choice"))}</button>
         <button type="button" class="sort-order-button" data-merge-cancel>${escape(ui("Cancel merge"))}</button>
       </div>
     </section>`;
+  };
+
+  // Elements patched child by child rather than replaced whole: the compare
+  // section, its choice grid, and each pick card.
+  const MERGE_PATCH_SELECTOR =
+    "[data-merge-patch], [data-watchlist-merge-pick]";
+  // Runtime-only classes a patch must not strip from a kept element.
+  const MERGE_TRANSIENT_CLASSES = ["is-dealt"];
+  // Markup each kept element was last rendered from, so runtime-only changes
+  // (an animation class, an opened state) don't read as content changes.
+  const mergeRenderedHtml = new WeakMap();
+
+  function rememberMergeMarkup(parent) {
+    for (let child of parent.children) {
+      mergeRenderedHtml.set(child, child.outerHTML);
+      if (child.matches(MERGE_PATCH_SELECTOR)) rememberMergeMarkup(child);
+    }
+  }
+
+  function syncMergeAttributes(target, source) {
+    for (let { name } of [...target.attributes]) {
+      if (!source.hasAttribute(name)) target.removeAttribute(name);
+    }
+    for (let { name, value } of [...source.attributes]) {
+      if (target.getAttribute(name) === value) continue;
+      let transient =
+        name === "class"
+          ? MERGE_TRANSIENT_CLASSES.filter((c) => target.classList.contains(c))
+          : [];
+      target.setAttribute(name, value);
+      transient.forEach((c) => target.classList.add(c));
+    }
+  }
+
+  function patchMergeChildren(target, source) {
+    let current = [...target.children];
+    let next = [...source.children];
+    let sameShape =
+      current.length === next.length &&
+      current.every((child, i) => child.tagName === next[i].tagName);
+    if (!sameShape) {
+      target.replaceChildren(...source.childNodes);
+      rememberMergeMarkup(target);
+      return;
+    }
+    current.forEach((child, i) => {
+      let replacement = next[i];
+      let html = replacement.outerHTML;
+      if ((mergeRenderedHtml.get(child) ?? child.outerHTML) === html) return;
+      if (
+        child.matches(MERGE_PATCH_SELECTOR) &&
+        replacement.matches(MERGE_PATCH_SELECTOR)
+      ) {
+        syncMergeAttributes(child, replacement);
+        patchMergeChildren(child, replacement);
+        mergeRenderedHtml.set(child, html);
+        return;
+      }
+      child.replaceWith(replacement);
+      mergeRenderedHtml.set(replacement, html);
+      if (replacement.matches(MERGE_PATCH_SELECTOR)) {
+        rememberMergeMarkup(replacement);
+      }
+    });
+  }
+
+  // Fallback for when no animationend arrives (reduced motion, hidden tab).
+  const MERGE_DEAL_TIMEOUT_MS = 600;
+  const mergeDealTimers = new WeakMap();
+
+  function endMergeDeal(event) {
+    if (event.target === event.currentTarget) {
+      event.currentTarget.classList.remove("is-dealt");
+    }
+  }
+
+  function dealMergeCard(container, side) {
+    let card = container.querySelector(`[data-watchlist-merge-pick="${side}"]`);
+    if (!card) return;
+    clearTimeout(mergeDealTimers.get(card));
+    card.classList.remove("is-dealt");
+    // Reading layout restarts the animation when picks come in quick succession.
+    card.getBoundingClientRect();
+    card.classList.add("is-dealt");
+    card.addEventListener("animationend", endMergeDeal);
+    mergeDealTimers.set(
+      card,
+      setTimeout(
+        () => card.classList.remove("is-dealt"),
+        MERGE_DEAL_TIMEOUT_MS,
+      ),
+    );
+  }
+
+  /**
+   * Renders a merge page into its container. While the compare step stays on
+   * screen, the existing DOM is patched so unchanged elements (the other card,
+   * its poster, the page header) are kept and keyboard focus stays put; any
+   * other transition replaces the container's content.
+   * @param {HTMLElement} container Page container element.
+   * @param {string} html Complete markup for the container.
+   * @param {Object} [options] Rendering options.
+   * @param {'a'|'b'|null} [options.dealtSide] Side whose next film was just
+   *   dealt by a pick, animated from its deck into place.
+   */
+  window.renderMergeView = function (container, html, options = {}) {
+    let canPatch =
+      typeof HTMLTemplateElement !== "undefined" &&
+      container instanceof Element &&
+      container.querySelector("[data-watchlist-merge-compare]");
+    let template = canPatch ? document.createElement("template") : null;
+    if (template) template.innerHTML = html;
+    if (
+      !template ||
+      !template.content.querySelector("[data-watchlist-merge-compare]")
+    ) {
+      container.innerHTML = html;
+      if (typeof HTMLTemplateElement !== "undefined") {
+        rememberMergeMarkup(container);
+      }
+      return;
+    }
+    patchMergeChildren(container, template.content);
+    if (options.dealtSide) dealMergeCard(container, options.dealtSide);
   };
 
   /**

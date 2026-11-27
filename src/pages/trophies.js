@@ -86,6 +86,8 @@
     </div>
   `;
 
+  window.hydrateTrophyMedals?.(container);
+
   finishRenderTimer?.();
 
   function applyKindFilter(selectedKind) {

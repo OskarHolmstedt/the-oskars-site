@@ -6453,7 +6453,7 @@ dialog.quick-add-dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 640px;
+  max-width: 1080px;
   margin-top: 18px;
 }
 .watchlist-merge-tier-picker {
@@ -6473,6 +6473,7 @@ dialog.quick-add-dialog::backdrop {
 }
 .merge-mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 20px;
   border-bottom: 1px solid var(--line);
@@ -6701,7 +6702,8 @@ dialog.quick-add-dialog::backdrop {
   font-size: 13px;
 }
 .watchlist-merge-compare {
-  max-width: 840px;
+  container-type: inline-size;
+  max-width: 1040px;
   margin-top: 18px;
 }
 .watchlist-merge-compare-header {
@@ -6748,17 +6750,48 @@ dialog.quick-add-dialog::backdrop {
   border-radius: 4px;
   box-shadow: 0 1px 0 var(--line);
 }
+/* Each fanned card shifts its top outward by --merge-fan-shift more than the
+   one in front of it. The shift shares out the room beside the two 340px cards
+   (764px with the VS column) across three cards and the hover spread, so the
+   hand narrows to just its lift when the compare section has no side room. */
 .watchlist-merge-choice {
+  --merge-fan-shift: clamp(0px, (100cqw - 780px) / 8, 40px);
+  --merge-fan-step: atan2(var(--merge-fan-shift), 870px);
+  --merge-fan-lift: 6px;
+  --merge-fan-hover: 1.2;
   display: grid;
   grid-template-columns: minmax(240px, 340px) auto minmax(240px, 340px);
   justify-content: center;
   align-items: center;
-  gap: 20px;
+  gap: 28px 20px;
+  padding-top: 28px;
 }
+/* Each group's up-next list sits under its card; on one-column screens the
+   DOM order (card A, list A, VS, card B, list B) already reads correctly. */
+@media (min-width: 641px) {
+  .watchlist-merge-choice > [data-watchlist-merge-pick="a"] {
+    grid-area: 1 / 1;
+  }
+  .watchlist-merge-choice > .watchlist-merge-upnext--a {
+    grid-area: 2 / 1;
+  }
+  .watchlist-merge-choice > .watchlist-merge-vs {
+    grid-area: 1 / 2;
+  }
+  .watchlist-merge-choice > [data-watchlist-merge-pick="b"] {
+    grid-area: 1 / 3;
+  }
+  .watchlist-merge-choice > .watchlist-merge-upnext--b {
+    grid-area: 2 / 3;
+  }
+}
+/* Not a .film-card: poster-grid mode hides a film card's non-poster children,
+   which would leave this decision card blank. */
 .watchlist-merge-choice-card {
   position: relative;
   display: flex;
   flex-direction: column;
+  padding: 8px;
   cursor: pointer;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -6771,44 +6804,78 @@ dialog.quick-add-dialog::backdrop {
   overflow: visible;
   user-select: none;
 }
-/* Physical card deck stack effect when multiple cards remain in the deck */
-.watchlist-merge-deck-stack {
-  box-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.05),
-    0 6px 16px rgba(0, 0, 0, 0.08),
-    4px 5px 0 -1px var(--surface-soft),
-    4px 5px 0 0 var(--line),
-    8px 10px 0 -2px var(--surface-soft);
+/* The hover transform makes the card a stacking context, which pulls the
+   negative-z deck underlay inside it; this surface layer keeps the underlay
+   behind the card face so only its overhanging edges show. */
+.watchlist-merge-choice-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+  background: var(--surface);
+  z-index: -1;
+  pointer-events: none;
 }
-/* Stacked underlay cards displaying posters of upcoming films in the deck */
+/* Upcoming films fan out behind the card like a hand of cards, pivoting
+   below it: Group A to the left, Group B to the right, nearest film on top.
+   --merge-fan-step is sized per breakpoint so the fan stays on screen. */
 .watchlist-merge-deck-underlay {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: -1;
+  z-index: -2;
 }
 .watchlist-merge-deck-underlay-card {
+  --fan-direction: -1;
+  --fan-index: 1;
   position: absolute;
   inset: 0;
-  border-radius: 12px;
+  padding: 8px;
   border: 1px solid var(--line);
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  overflow: hidden;
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  transform-origin: 50% 135%;
+  transform: translateY(calc(var(--fan-index) * var(--merge-fan-lift) * -1))
+    rotate(
+      calc(var(--fan-direction) * var(--fan-index) * var(--merge-fan-step))
+    );
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.watchlist-merge-deck-underlay-card--b {
+  --fan-direction: 1;
+}
+.watchlist-merge-deck-underlay-card--2 {
+  --fan-index: 2;
+}
+.watchlist-merge-deck-underlay-card--3 {
+  --fan-index: 3;
+}
+.watchlist-merge-choice-card:hover .watchlist-merge-deck-underlay-card,
+.watchlist-merge-choice-card:focus-visible .watchlist-merge-deck-underlay-card {
+  transform: translateY(
+      calc(
+        var(--fan-index) * var(--merge-fan-lift) * var(--merge-fan-hover) * -1
+      )
+    )
+    rotate(
+      calc(
+        var(--fan-direction) * var(--fan-index) * var(--merge-fan-step) *
+          var(--merge-fan-hover)
+      )
+    );
 }
 .watchlist-merge-deck-underlay-poster {
-  width: 100%;
-  height: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 6px;
   background: var(--surface-soft);
-  position: relative;
 }
 .watchlist-merge-deck-underlay-poster img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.88;
-  filter: brightness(0.92);
 }
 .watchlist-merge-deck-underlay-poster .film-poster-placeholder-art {
   display: flex;
@@ -6817,60 +6884,58 @@ dialog.quick-add-dialog::backdrop {
   width: 100%;
   height: 100%;
   font-size: 28px;
-  background: var(--surface-soft);
 }
-/* Card 1 (immediately next in deck) */
-.watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--a {
-  transform: translate(-6px, 6px) rotate(-2deg);
+/* A pick deals the next film into place: the refreshed card starts where that
+   film sat at the top of the fan, rotated about the same pivot (85% of the
+   card's height below its centre), and swings home carrying its deck, so
+   every film moves down one slot. The film newly revealed at the back fades
+   in. */
+.watchlist-merge-choice-card {
+  --deal-direction: -1;
+  --deal-spread: 1;
 }
-.watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--b {
-  transform: translate(6px, 6px) rotate(2deg);
+.watchlist-merge-choice-card[data-watchlist-merge-pick="b"] {
+  --deal-direction: 1;
 }
-/* Card 2 (second next in deck) */
-.watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--a {
-  transform: translate(-12px, 12px) rotate(-4deg);
-  opacity: 0.75;
+.watchlist-merge-choice-card:hover,
+.watchlist-merge-choice-card:focus-visible {
+  --deal-spread: var(--merge-fan-hover);
 }
-.watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--b {
-  transform: translate(12px, 12px) rotate(4deg);
-  opacity: 0.75;
+@keyframes merge-card-deal {
+  from {
+    transform: translateY(calc(var(--merge-fan-lift) * var(--deal-spread) * -1))
+      translateY(85%)
+      rotate(
+        calc(var(--deal-direction) * var(--merge-fan-step) * var(--deal-spread))
+      )
+      translateY(-85%);
+  }
 }
-/* On hover and focus-visible, fan out slightly more */
-.watchlist-merge-choice-card:hover
-  .watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--a,
-.watchlist-merge-choice-card:focus-visible
-  .watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--a {
-  transform: translate(-9px, 8px) rotate(-3.5deg);
+@keyframes merge-deck-arrive {
+  from {
+    opacity: 0;
+  }
 }
-.watchlist-merge-choice-card:hover
-  .watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--b,
-.watchlist-merge-choice-card:focus-visible
-  .watchlist-merge-deck-underlay-card--1.watchlist-merge-deck-underlay-card--b {
-  transform: translate(9px, 8px) rotate(3.5deg);
+.watchlist-merge-choice-card.is-dealt {
+  animation: merge-card-deal 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.watchlist-merge-choice-card:hover
-  .watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--a,
-.watchlist-merge-choice-card:focus-visible
-  .watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--a {
-  transform: translate(-17px, 15px) rotate(-6.5deg);
+.watchlist-merge-choice-card.is-dealt .watchlist-merge-deck-underlay-card--3 {
+  animation: merge-deck-arrive 0.32s ease-out;
 }
-.watchlist-merge-choice-card:hover
-  .watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--b,
-.watchlist-merge-choice-card:focus-visible
-  .watchlist-merge-deck-underlay-card--2.watchlist-merge-deck-underlay-card--b {
-  transform: translate(17px, 15px) rotate(6.5deg);
-}
-.watchlist-merge-deck-stack:has(.watchlist-merge-deck-underlay) {
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+@media (prefers-reduced-motion: reduce) {
+  .watchlist-merge-deck-underlay-card {
+    transition: none;
+  }
+  .watchlist-merge-choice-card.is-dealt,
+  .watchlist-merge-choice-card.is-dealt .watchlist-merge-deck-underlay-card--3 {
+    animation: none;
+  }
 }
 .watchlist-merge-choice-card:hover,
 .watchlist-merge-choice-card:focus-visible {
   border-color: var(--accent);
   transform: translateY(-5px) scale(1.015);
-  box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.14),
-    4px 8px 0 -1px var(--surface-soft),
-    4px 8px 0 0 var(--line);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.14);
   outline: none;
 }
 .watchlist-merge-choice-card:focus-visible {
@@ -7032,6 +7097,74 @@ dialog.quick-add-dialog::backdrop {
   letter-spacing: 0.06em;
   color: var(--muted);
   user-select: none;
+}
+.watchlist-merge-upnext {
+  align-self: start;
+  min-width: 0;
+  padding: 0 4px;
+}
+.watchlist-merge-upnext-label {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.watchlist-merge-upnext-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.watchlist-merge-upnext-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+.watchlist-merge-upnext-thumb {
+  display: flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 42px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+.watchlist-merge-upnext-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.watchlist-merge-upnext-thumb .film-poster-placeholder-art {
+  font-size: 14px;
+}
+.watchlist-merge-upnext-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watchlist-merge-upnext-year {
+  color: var(--muted);
+  font-size: 12px;
+}
+.watchlist-merge-upnext-more,
+.watchlist-merge-upnext-empty {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.watchlist-merge-upnext-empty {
+  margin-top: 0;
 }
 .watchlist-merge-compare-actions {
   display: flex;
@@ -7195,15 +7328,661 @@ dialog.quick-add-dialog::backdrop {
   font-size: 13px;
   color: var(--muted);
 }
+/* Primary sort order button variant */
+.sort-order-button--primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.sort-order-button--primary:hover {
+  background: var(--accent-dark);
+  color: var(--on-accent);
+  border-color: var(--accent-dark);
+}
+
+/* Contextual Stash panel within merge views */
+.merge-stash-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.merge-stash-card--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+.merge-stash-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.merge-stash-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.merge-stash-icon {
+  font-size: 14px;
+}
+.merge-stash-badge {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.merge-stash-name {
+  color: var(--ink);
+}
+.merge-stash-switch-batch {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.merge-stash-switch-batch select {
+  padding: 4px 6px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+.merge-stash-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.merge-stash-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.merge-stash-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.merge-stash-input-row {
+  margin: 6px 0;
+}
+.merge-stash-input-row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.merge-stash-input-row input {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  flex: 1;
+}
+.merge-stash-tools-details {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+.merge-stash-tools-summary {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.merge-stash-tools-summary:hover {
+  color: var(--ink);
+}
+.merge-stash-tools-content {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Pending shelves notification banner */
+.merge-pending-shelves-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-left: 4px solid var(--warning, #e67700);
+  background: color-mix(in srgb, var(--warning, #e67700) 8%, var(--surface));
+  border-radius: 6px;
+}
+.merge-pending-shelves-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.merge-pending-shelves-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.merge-pending-shelf-link {
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* Advanced Candidate Groups & Custom Pair Drawer */
+.watchlist-merge-advanced-details {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  padding: 10px 14px;
+}
+.watchlist-merge-advanced-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.watchlist-merge-advanced-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.watchlist-merge-advanced-content {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.watchlist-merge-custom-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+.watchlist-merge-custom-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+/* 2-column layout: main workspace + right sidebar */
+.merge-setup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 860px) {
+  .merge-setup-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.merge-setup-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.merge-setup-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 16px;
+}
+
+@media (max-width: 860px) {
+  .merge-setup-sidebar {
+    position: static;
+    grid-row: 1;
+  }
+}
+
+/* Sidebar vertical panels */
+.merge-sidebar-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.merge-sidebar-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.merge-sidebar-panel-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.merge-sidebar-panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.merge-sidebar-panel-count {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Tier buttons in 3-column vertical grid (+ / base / -) */
+.merge-tier-buttons-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+
+.merge-tier-buttons-grid .watchlist-tier-filter-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px;
+  min-height: 28px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  transition: all 0.12s ease;
+}
+
+.merge-tier-buttons-grid .watchlist-tier-filter-button small {
+  font-size: 9px;
+  opacity: 0.8;
+}
+
+.merge-tier-buttons-grid .watchlist-tier-filter-button.is-empty {
+  opacity: 0.45;
+}
+
+.merge-tier-buttons-grid .watchlist-tier-filter-button.is-empty.is-active {
+  opacity: 1;
+}
+
+.merge-tier-quick-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.merge-tier-quick-actions .watchlist-merge-text-action {
+  font-size: 11px;
+  padding: 2px 4px;
+}
+
+/* Decade buttons list */
+.merge-decade-buttons-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.merge-decade-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  user-select: none;
+}
+
+.merge-decade-button:hover {
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
+}
+
+.merge-decade-button.is-active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.merge-decade-button.is-active .merge-decade-count {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.merge-decade-count {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.merge-decade-badge-complete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: bold;
+  color: #2b8a3e;
+}
+
+.merge-decade-button.is-active .merge-decade-badge-complete {
+  color: var(--on-accent);
+}
+
+/* Stashes section enhancements */
+.merge-stash-batch-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.merge-stash-batch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  transition: all 0.15s ease;
+}
+
+.merge-stash-batch-card:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-soft);
+}
+
+.merge-stash-batch-card.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.merge-stash-batch-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.merge-stash-batch-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.merge-stash-active-badge {
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.merge-stash-batch-card-count {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.merge-stash-batch-card-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Scope pill in stash views */
+.stash-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.stash-scope-pill.is-current {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.stash-scope-pill:hover {
+  filter: brightness(0.95);
+}
+
+.stash-scope-pill.tier-s {
+  background: color-mix(in srgb, #2f5f45 15%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #2f5f45 35%, transparent);
+}
+.stash-scope-pill.tier-a {
+  background: color-mix(in srgb, #5578b8 15%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #5578b8 35%, transparent);
+}
+.stash-scope-pill.tier-b {
+  background: color-mix(in srgb, #d4a235 15%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #d4a235 35%, transparent);
+}
+.stash-scope-pill.tier-c {
+  background: color-mix(in srgb, #c7bda8 25%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #c7bda8 45%, transparent);
+}
+.stash-scope-pill.tier-d,
+.stash-scope-pill.tier-e,
+.stash-scope-pill.tier-f {
+  background: color-mix(in srgb, #e7dfd2 35%, var(--surface));
+  color: var(--ink);
+  border-color: color-mix(in srgb, #d7cbbc 45%, transparent);
+}
+
+.merge-stash-sub-badge {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.merge-stash-hint-small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Stash Detail Panel & Action Alerts */
+.merge-stash-detail-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.merge-stash-scope-alert {
+  padding: 10px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.merge-stash-scope-alert p {
+  margin: 0 0 8px;
+}
+
+.merge-stash-scope-alert--ready {
+  background: color-mix(in srgb, #2b8a3e 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, #2b8a3e 30%, transparent);
+  color: var(--ink);
+}
+
+.merge-stash-scope-alert--restore {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--ink);
+}
+
+.merge-stash-scope-alert--empty {
+  background: var(--surface-soft);
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+
+.merge-stash-other-scopes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.merge-stash-scope-buttons {
+  display: inline-flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Films preview in stash */
+.merge-stash-films-preview {
+  margin-top: 4px;
+}
+
+.merge-stash-films-summary {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.merge-stash-films-summary:hover {
+  color: var(--accent);
+}
+
+.merge-stash-films-table-wrap {
+  margin-top: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.merge-stash-films-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.merge-stash-films-table th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-soft);
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+
+.merge-stash-films-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.merge-stash-films-table tr:hover {
+  background: var(--surface-soft);
+}
+
+.merge-stash-films-table tr.is-in-scope {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+
+.merge-stash-film-pos {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.merge-stash-film-title {
+  color: var(--ink);
+}
+
+.merge-stash-film-year {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.merge-stash-preview-more {
+  padding: 6px 10px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+  background: var(--surface-soft);
+  border-top: 1px solid var(--line);
+}
 @media (max-width: 640px) {
   .watchlist-merge-scopes {
     grid-template-columns: 1fr;
   }
   .watchlist-merge-choice {
+    --merge-fan-shift: clamp(0px, (100cqw - 336px) / 8, 24px);
     grid-template-columns: 1fr;
     max-width: 320px;
     margin: 0 auto;
-    gap: 16px;
+    gap: 28px;
   }
   .watchlist-merge-vs {
     margin: 0 auto;
@@ -8613,7 +9392,7 @@ a.queue-arrow:hover {
      row's remaining columns blank, not collapse and stretch the
      existing cards to fill the row - a lone card at full page width
      looks broken, not intentional. */
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 14px;
 }
 .category-winner-card {
@@ -12374,7 +13153,7 @@ summary.stats-awards-score:focus-visible {
 }
 .ceremony-board {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
 }
 /* A plain `display` class rule outranks the UA stylesheet's default
@@ -13727,21 +14506,26 @@ dialog.presentation-poster-dialog::backdrop {
 }
 
 /* Acquired Trophy Showcase */
+.trophy-cabinet-group {
+  margin-bottom: 2.5rem;
+}
+.trophy-cabinet-group-title {
+  margin: 0 0 0.85rem;
+  font-family: var(--heading-font);
+  font-size: 1.15rem;
+  color: var(--ink);
+}
 .acquired-trophy-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 1rem;
-  margin-bottom: 3rem;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 0.85rem;
 }
 .acquired-trophy-card {
-  padding: 1rem 1.25rem;
+  padding: 0.85rem 1rem;
   border: 1.5px solid var(--gold);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 2px 8px rgba(212, 175, 55, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
 }
 .acquired-trophy-header {
   display: flex;
@@ -13749,35 +14533,127 @@ dialog.presentation-poster-dialog::backdrop {
   gap: 0.85rem;
 }
 .acquired-trophy-emblem {
+  position: relative;
   display: flex;
-  width: 44px;
-  height: 52px;
+  width: 68px;
+  height: 68px;
   box-sizing: border-box;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  border: 2px solid var(--gold);
-  border-radius: 22px 22px 9px 9px;
-  background: rgba(212, 175, 55, 0.08);
-  color: var(--gold);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
+    0 6px 14px rgba(0, 0, 0, 0.65);
   flex-shrink: 0;
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.22s ease;
+  overflow: hidden;
+}
+.acquired-trophy-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.2px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+.acquired-trophy-card.tier-essentialist .acquired-trophy-emblem,
+.acquired-trophy-emblem.tier-essentialist {
+  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
+  color: #fce7cf;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.acquired-trophy-card.tier-completionist .acquired-trophy-emblem,
+.acquired-trophy-emblem.tier-completionist {
+  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.acquired-trophy-card.tier-sycophant .acquired-trophy-emblem,
+.acquired-trophy-emblem.tier-sycophant {
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 .acquired-trophy-emblem span {
-  font: bold 1.1rem var(--heading-font);
+  position: relative;
+  z-index: 1;
+  font: bold 1.25rem var(--heading-font);
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.45),
+    1px 1.5px 0 rgba(35, 18, 5, 0.8),
+    2px 2px 4px rgba(0, 0, 0, 0.65);
+}
+.acquired-trophy-card.tier-completionist .acquired-trophy-emblem span,
+.acquired-trophy-emblem.tier-completionist span {
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.55),
+    1px 1.5px 0 rgba(30, 40, 55, 0.8),
+    2px 2px 4px rgba(0, 0, 0, 0.65);
+}
+.acquired-trophy-card.tier-essentialist .acquired-trophy-emblem span,
+.acquired-trophy-emblem.tier-essentialist span {
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.45),
+    1px 1.5px 0 rgba(40, 15, 0, 0.8),
+    2px 2px 4px rgba(0, 0, 0, 0.65);
 }
 .acquired-trophy-emblem small {
-  font-size: 0.55rem;
+  position: relative;
+  z-index: 1;
+  font-size: 0.52rem;
   letter-spacing: 0.08em;
+  font-weight: 700;
+  text-shadow:
+    -0.5px -0.5px 0 rgba(255, 255, 255, 0.35),
+    0.5px 0.5px 1px rgba(0, 0, 0, 0.6);
+}
+.acquired-trophy-card:hover .acquired-trophy-emblem {
+  transform: scale(1.05);
+}
+.acquired-trophy-emblem.has-minted-medal {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.acquired-trophy-emblem.has-minted-medal::before,
+.acquired-trophy-emblem.has-minted-medal span,
+.acquired-trophy-emblem.has-minted-medal small {
+  display: none;
+}
+.acquired-trophy-emblem .trophy-medal-canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
+  transition:
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    filter 0.22s ease;
+}
+.acquired-trophy-card:hover .trophy-medal-canvas {
+  transform: scale(1.05);
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.8));
 }
 .acquired-trophy-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.15rem;
-}
-.acquired-badge {
-  font-size: 1.15rem;
-  line-height: 1;
+  gap: 0.35rem;
 }
 .acquired-title {
   margin: 0;
@@ -13785,22 +14661,12 @@ dialog.presentation-poster-dialog::backdrop {
   font-family: var(--heading-font);
   line-height: 1.2;
 }
-.acquired-persona {
-  font-size: 0.85rem;
-  color: var(--accent);
-}
-.acquired-celebration {
-  margin: 0;
-  font-size: 0.8rem;
-  color: var(--muted);
-  font-style: italic;
-  line-height: 1.35;
-}
 .acquired-trophy-tiers {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  padding-top: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+  padding-top: 0.4rem;
   border-top: 1px solid var(--line);
 }
 .acquired-tier-pill {
@@ -13853,26 +14719,134 @@ dialog.presentation-poster-dialog::backdrop {
   width: 100%;
 }
 .compact-trophy-emblem {
+  position: relative;
   display: flex;
-  width: 36px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   box-sizing: border-box;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  border: 1.5px solid var(--line);
-  border-radius: 18px 18px 7px 7px;
-  background: var(--surface-soft);
-  color: var(--ink);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: linear-gradient(135deg, #2a3240 0%, #151a22 100%);
+  color: #cbd5e1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.3),
+    0 3px 8px rgba(0, 0, 0, 0.5);
   flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  overflow: hidden;
+}
+.compact-trophy-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+}
+.compact-trophy-emblem.tier-essentialist {
+  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
+  color: #fce7cf;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+.compact-trophy-emblem.tier-completionist {
+  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.compact-trophy-emblem.tier-sycophant {
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 .compact-trophy-emblem span {
+  position: relative;
+  z-index: 1;
   font: bold 0.95rem var(--heading-font);
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-shadow:
+    -0.5px -0.5px 0 rgba(255, 255, 255, 0.35),
+    1px 1px 1px rgba(0, 0, 0, 0.7);
 }
 .compact-trophy-emblem small {
-  font-size: 0.5rem;
+  position: relative;
+  z-index: 1;
+  font-size: 0.45rem;
   letter-spacing: 0.05em;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.65);
+}
+.compact-trophy-card:hover .compact-trophy-emblem {
+  transform: scale(1.04);
+}
+.compact-trophy-emblem.has-minted-medal {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.compact-trophy-emblem.has-minted-medal::before,
+.compact-trophy-emblem.has-minted-medal span,
+.compact-trophy-emblem.has-minted-medal small {
+  display: none;
+}
+.compact-trophy-emblem .trophy-medal-canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.5));
+}
+.person-trophy-widget-emblem.has-minted-medal {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.person-trophy-widget-emblem.has-minted-medal::before,
+.person-trophy-widget-emblem.has-minted-medal span,
+.person-trophy-widget-emblem.has-minted-medal small {
+  display: none;
+}
+.person-trophy-widget-emblem .trophy-medal-canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
+}
+.trophy-banner-emblem.has-minted-medal {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.trophy-banner-emblem.has-minted-medal::before,
+.trophy-banner-emblem.has-minted-medal span,
+.trophy-banner-emblem.has-minted-medal small {
+  display: none;
+}
+.trophy-banner-emblem .trophy-medal-canvas {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
 }
 .compact-trophy-info {
   min-width: 0;
@@ -13959,9 +14933,9 @@ dialog.presentation-poster-dialog::backdrop {
   background: rgba(212, 175, 55, 0.06);
 }
 .compact-tier-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
   gap: 0.25rem;
 }
 .tier-step-badge {
@@ -13972,11 +14946,10 @@ dialog.presentation-poster-dialog::backdrop {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .compact-tier-meta .tier-step-ratio {
+  grid-column: 2;
   font-size: 0.68rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -14044,19 +15017,34 @@ dialog.presentation-poster-dialog::backdrop {
   border-color: var(--gold);
 }
 .trophy-emblem {
+  position: relative;
   display: flex;
-  width: 64px;
-  height: 80px;
+  width: 68px;
+  height: 68px;
   box-sizing: border-box;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  border: 3px double var(--muted);
-  border-radius: 32px 32px 12px 12px;
-  color: var(--ink);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
+    0 6px 14px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+.trophy-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.2px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
 }
 .is-earned .trophy-emblem {
-  border-color: var(--gold);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 .trophy-emblem span {
   font: bold 1.4rem var(--heading-font);
@@ -14167,18 +15155,52 @@ dialog.presentation-poster-dialog::backdrop {
   margin-bottom: 1.25rem;
 }
 .trophy-banner-emblem {
+  position: relative;
   display: flex;
-  width: 52px;
-  height: 60px;
+  width: 56px;
+  height: 56px;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  border: 2px solid var(--gold);
-  border-radius: 26px 26px 10px 10px;
-  font: bold 1.25rem var(--heading-font);
-  color: var(--gold);
-  background: rgba(212, 175, 55, 0.08);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
+    0 6px 14px rgba(0, 0, 0, 0.65);
+  font: bold 1.15rem var(--heading-font);
+  letter-spacing: 0.04em;
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.45),
+    1px 1.5px 0 rgba(35, 18, 5, 0.8),
+    2px 2px 4px rgba(0, 0, 0, 0.65);
   flex-shrink: 0;
+  overflow: hidden;
+}
+.trophy-banner-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.2px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+.trophy-banner-emblem.tier-essentialist {
+  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
+  color: #fce7cf;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.trophy-banner-emblem.tier-completionist {
+  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.trophy-banner-emblem.tier-sycophant {
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 .trophy-banner-titles {
   min-width: 0;
@@ -14385,18 +15407,52 @@ dialog.presentation-poster-dialog::backdrop {
   gap: 0.75rem;
 }
 .person-trophy-widget-emblem {
+  position: relative;
   display: flex;
-  width: 36px;
-  height: 42px;
+  width: 52px;
+  height: 52px;
   box-sizing: border-box;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--gold);
-  border-radius: 18px 18px 8px 8px;
-  font: bold 0.95rem var(--heading-font);
-  color: var(--gold);
-  background: rgba(212, 175, 55, 0.08);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
+    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
+    0 4px 12px rgba(0, 0, 0, 0.6);
+  font: bold 1.05rem var(--heading-font);
+  letter-spacing: 0.04em;
+  text-shadow:
+    -1px -1px 0 rgba(255, 255, 255, 0.45),
+    1px 1.5px 0 rgba(35, 18, 5, 0.8),
+    2px 2px 4px rgba(0, 0, 0, 0.65);
   flex-shrink: 0;
+  overflow: hidden;
+}
+.person-trophy-widget-emblem::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 1.2px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+.person-trophy-widget-emblem.tier-essentialist {
+  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
+  color: #fce7cf;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.person-trophy-widget-emblem.tier-completionist {
+  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+.person-trophy-widget-emblem.tier-sycophant {
+  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
+  color: #fef08a;
+  border-color: rgba(255, 255, 255, 0.35);
 }
 .person-trophy-widget-titles {
   min-width: 0;
@@ -14668,7 +15724,7 @@ dialog.presentation-poster-dialog::backdrop {
 }
 .rankings-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 12px;
 }
 .rankings-card {
@@ -15048,7 +16104,7 @@ dialog.presentation-poster-dialog::backdrop {
   }
   .trophy-emblem {
     width: 48px;
-    height: 64px;
+    height: 48px;
   }
   .trophy-emblem span {
     font-size: 1.1rem;

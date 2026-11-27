@@ -1,27 +1,30 @@
 /**
- * @file Pure domain state machine for watchlist stash two-pointer pop merges (issue #1037).
+ * @file Pure domain state machine for ranking stash two-pointer pop merges.
  * Owns queuing, auto-drain on empty list tails, undo history, and fractional key allocation
  * for merging a stashed ranking with newly tiered/ranked catalog batches.
  */
 
 (function () {
   /**
-   * Creates an active pop-merge session between a stashed ranking and an active batch for one exact tier.
-   * @param {string} tier 21-point tier key (e.g. "S+", "A-", "B").
-   * @param {Object[]} stashItems Stashed watchlist items, already ordered by stashed position.
-   * @param {Object[]} activeItems Newly ranked watchlist items, already ordered by active position.
+   * Creates a pop-merge session between a frozen ranking and an active batch for one exact shelf.
+   * @param {string} tier Exact tier or rating key (e.g. "A-" or "4|plus").
+   * @param {Object[]} stashItems Frozen items, already ordered by stashed position.
+   * @param {Object[]} activeItems Newly ranked items, already ordered by active position.
+   * @param {boolean} [preserveTies] Moves contiguous watched ranking ties together.
    * @returns {Object} Mutable merge session state.
    */
   window.createWatchlistPopMergeSession = function (
     tier,
     stashItems,
     activeItems,
+    preserveTies = false,
   ) {
     let stashQueue = (stashItems || []).slice();
     let activeQueue = (activeItems || []).slice();
     let totalCount = stashQueue.length + activeQueue.length;
     let session = {
       tier: String(tier || ""),
+      preserveTies,
       stashQueue,
       activeQueue,
       get listA() {
@@ -105,14 +108,16 @@
       isComplete: session.isComplete,
     });
 
-    if (winner === "stash") {
-      let chosen = session.stashQueue.shift();
-      session.mergedList.push(chosen);
-    } else if (winner === "active") {
-      let chosen = session.activeQueue.shift();
-      session.mergedList.push(chosen);
-    } else {
+    if (winner !== "stash" && winner !== "active") {
       throw new Error(`Invalid pop merge winner: ${winner}`);
+    }
+    let queue = winner === "stash" ? session.stashQueue : session.activeQueue;
+    let chosen = queue.shift();
+    session.mergedList.push(chosen);
+    if (session.preserveTies && chosen.ranking_group_id) {
+      while (queue[0]?.ranking_group_id === chosen.ranking_group_id) {
+        session.mergedList.push(queue.shift());
+      }
     }
 
     session.comparisonCount++;

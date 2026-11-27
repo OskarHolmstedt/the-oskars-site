@@ -1098,30 +1098,33 @@
     }
 
     isMutating = true;
-    let bucketEntries = ratingBuckets().get(expandedRatingBucket) || [];
+    let shelfEl = target.closest("[data-shelf-key]");
+    let shelfKey = shelfEl?.dataset.shelfKey || expandedRatingBucket;
+    let bucketEntries = [...(ratingBuckets().get(shelfKey) || [])];
     let targetIndex = Number(target.dataset.setupRankIndex);
-    let movingBefore = dragPayload.index < targetIndex;
-    let insertIndex = movingBefore ? targetIndex + 1 : targetIndex;
-    let beforeEntry = bucketEntries[insertIndex - 1];
-    let afterEntry = bucketEntries[insertIndex];
-    let beforeFilmId = beforeEntry?.film_id || null;
-    let afterFilmId = afterEntry?.film_id || null;
-    try {
-      await window.moveSupabaseRankingEntryToPosition(
-        rankingId,
-        dragPayload.filmId,
-        allEntries,
-        beforeFilmId,
-        afterFilmId,
-      );
-      let loaded = await window.loadSupabaseRanking(scopeKey, scopeType);
-      allEntries = loaded.entries;
-      render();
-    } catch (error) {
-      alert(error.message || String(error));
-    } finally {
-      isMutating = false;
+    let fromIndex = bucketEntries.findIndex(
+      (entry) => entry.film_id === dragPayload.filmId,
+    );
+    if (fromIndex >= 0 && targetIndex >= 0 && fromIndex !== targetIndex) {
+      let [moved] = bucketEntries.splice(fromIndex, 1);
+      bucketEntries.splice(targetIndex, 0, moved);
+      try {
+        await window.saveWatchedOrdering(
+          shelfKey,
+          [...new Set(bucketEntries.map((row) => row.films?.year || 0))],
+          bucketEntries,
+        );
+        let loaded = await window.loadSupabaseRanking(scopeKey, scopeType);
+        allEntries = loaded.entries;
+        render();
+      } catch (error) {
+        alert(error.message || String(error));
+      } finally {
+        isMutating = false;
+      }
+      return;
     }
+    isMutating = false;
   });
 
   window.addEventListener("keydown", (event) => {

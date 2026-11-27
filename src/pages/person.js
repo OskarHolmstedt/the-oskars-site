@@ -1846,6 +1846,8 @@
       });
     }
 
+    window.hydrateTrophyMedals?.(container);
+
     finishRenderTimer?.(
       `${person.id}, ${films.length} film(s), ${watchlistItems.length} watchlist item(s), ${awards.length} award credit(s)`,
     );

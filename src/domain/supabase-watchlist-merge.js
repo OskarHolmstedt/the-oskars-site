@@ -85,6 +85,7 @@
     return (workspace?.watched || [])
       .filter(
         (row) =>
+          !row.rewatch_is_stashed &&
           Boolean(row.want_to_rewatch) &&
           (tier === "all"
             ? Boolean(row.rewatch_tier)

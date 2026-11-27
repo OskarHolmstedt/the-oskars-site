@@ -14,12 +14,18 @@
  */
 window.parseFilmRating = function (value) {
   if (value && typeof value === "object") {
-    let storedValue = Number(value.ratingValue);
+    let storedValue = Number(
+      value.ratingValue != null ? value.ratingValue : value.rating,
+    );
+    let storedModifier =
+      value.ratingModifier != null
+        ? value.ratingModifier
+        : value.rating_modifier;
     if (storedValue >= 0.5 && storedValue <= 5) {
       return {
         value: storedValue,
-        modifier: ["plus", "minus"].includes(value.ratingModifier)
-          ? value.ratingModifier
+        modifier: ["plus", "minus"].includes(storedModifier)
+          ? storedModifier
           : "",
       };
     }

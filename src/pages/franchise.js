@@ -3,7 +3,8 @@
  * hierarchy, completion, film sections, notes, sorting, and order
  * editing. Reads hydrate through ensureOskarsData() with this entry's
  * hydration domains (entry-loader.js): the watched archive plus only the
- * watchlist rows whose film is in a franchise (issue #633), sharing the
+ * watchlist rows whose film is in a franchise (issue #633), plus the shared
+ * catalog for unseen members. The personal domains share the
  * session cache with franchises.html - franchises.js's own domain logic
  * (rebuildFranchiseIndex, franchiseCompletion, franchiseUpNext,
  * franchiseRepresentativeFilm, ...) is already pure over window.state, so
@@ -175,7 +176,7 @@
           window.state.aggregateVersion =
             (Number(window.state.aggregateVersion) || 0) + 1;
         }
-        franchiseIndex = window.ensureFranchiseIndex();
+        franchiseIndex = window.ensureFranchiseIndex({ includeCatalog: true });
         franchise = franchiseIndex[franchiseId] || null;
       }
       render();
@@ -195,7 +196,7 @@
       canEdit:
         canEdit && !busy && !watchlistOrderEditMode && !localRankEditMode,
       onSaved: () => {
-        franchiseIndex = window.ensureFranchiseIndex();
+        franchiseIndex = window.ensureFranchiseIndex({ includeCatalog: true });
         franchise = franchiseIndex[franchiseId] || null;
         render();
       },
@@ -265,6 +266,14 @@
         item: window.findWatchlistItemById?.(entry.itemId),
       }))
       .filter((record) => record.item);
+    let unseenEntries = (franchise.unseenFilms || [])
+      .map((entry) => ({
+        entry,
+        film: window.OSKARS_SHARED_FILM_ARCHIVE_BY_ID[entry.filmId],
+        unseen: true,
+      }))
+      .filter((record) => record.film)
+      .sort(franchiseCompare);
     let completion = window.franchiseCompletion(franchise);
     let representative = window.franchiseRepresentativeFilm(franchise);
     let representativePoster = representative
@@ -272,8 +281,12 @@
       : "";
     let years = entries
       .concat(otherEntries)
+      .concat(
+        watchlistEntries.map(({ item }) => ({ film: item })),
+        unseenEntries,
+      )
       .map((item) => Number(item.film.year))
-      .filter(Number.isFinite);
+      .filter((year) => Number.isFinite(year) && year > 0);
     function allTimeOrder(left, right) {
       return window.compareByAllTimeRank(left, right, (item) => item.film);
     }
@@ -324,7 +337,9 @@
         window.compareWatchlistItems(left.item, right.item),
       );
     let combinedEntries = combinedView
-      ? [...filmEntries, ...watchlistEntries].sort(franchiseCompare)
+      ? [...filmEntries, ...watchlistEntries, ...unseenEntries].sort(
+          franchiseCompare,
+        )
       : [];
     let franchiseReverseTargetSort = filmSort === "shuffle" ? "rank" : filmSort;
     let sortAxisControl = window.renderSortAxisControl({
@@ -342,7 +357,7 @@
         { value: "score", label: "Score" },
       ],
     });
-    let sortControls = `<div class="franchise-film-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${sortAxisControl}${window.renderChronologyControl({ order: filmOrder, href: franchiseViewUrl({ sort: franchiseReverseTargetSort, order: filmOrder === "asc" ? "desc" : "asc" }), iconOnly: true, escape, title: ui("Reverse current order") })}${window.renderShuffleControl({ href: franchiseViewUrl({ sort: "shuffle", seed: window.freshShuffleSeed() }), escape, label: ui("Shuffle") })}${watchlistEntries.length ? window.renderCombinedSectionsControl({ combined: combinedView, href: franchiseViewUrl({ sections: combinedView ? "split" : "combined" }), escape }) : ""}</div>${window.renderFilmViewToggle(
+    let sortControls = `<div class="franchise-film-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${sortAxisControl}${window.renderChronologyControl({ order: filmOrder, href: franchiseViewUrl({ sort: franchiseReverseTargetSort, order: filmOrder === "asc" ? "desc" : "asc" }), iconOnly: true, escape, title: ui("Reverse current order") })}${window.renderShuffleControl({ href: franchiseViewUrl({ sort: "shuffle", seed: window.freshShuffleSeed() }), escape, label: ui("Shuffle") })}${watchlistEntries.length || unseenEntries.length ? window.renderCombinedSectionsControl({ combined: combinedView, href: franchiseViewUrl({ sections: combinedView ? "split" : "combined" }), escape }) : ""}</div>${window.renderFilmViewToggle(
       {
         view: filmView,
         listUrl: franchiseViewUrl({ view: "list" }),
@@ -521,7 +536,7 @@
     let childLinks = children
       .map(
         (child) =>
-          `<a href="${escape(window.franchisePageUrl(child.id))}">${escape(child.name)} <span>${child.films.length} ${escape(ui("films"))}</span></a>`,
+          `<a href="${escape(window.franchisePageUrl(child.id))}">${escape(child.name)} <span>${window.franchiseCompletion(child).total} ${escape(ui("films"))}</span></a>`,
       )
       .join("");
     /** @param {{entry: Object, item: WatchlistItem}} record @param {{statusCell?: boolean, index?: number}} [options] */
@@ -639,6 +654,25 @@
           : "",
       });
     }
+    function unseenFilmRow({ film }, { combined = false } = {}) {
+      return `<tr><td class="leaderboard-position">—</td>${window.renderFilmIdentityCell(film, { escape, href: window.filmPageUrl(film.id), year: true, metaFragments: [] })}<td class="film-people-cell">${window.renderLinkedDirectors(film, { escape })}</td><td class="rating-tier-cell">${escape(ui("Unseen"))}</td>${combined ? '<td class="rating-tier-cell">—</td>' : ""}</tr>`;
+    }
+    function unseenFilmCard({ film }) {
+      return window.renderSharedFilmCard(film, {
+        classes: ["franchise-film-card"],
+        openFilm: false,
+        compare: false,
+        showYear: true,
+        escape,
+        titleHtml: `<a class="table-film-link" href="${escape(window.filmPageUrl(film.id))}">${escape(window.localizedFilmTitle?.(film) || film.title)}</a>`,
+        director: window.sharedArchiveFilmDirectorNames(film).join(", "),
+        bodyHtml: `<div class="leaderboard-meta">${escape(ui("Unseen"))}</div>`,
+      });
+    }
+    let unseenRows = unseenEntries
+      .map((record) => unseenFilmRow(record))
+      .join("");
+    let unseenGrid = unseenEntries.map(unseenFilmCard).join("");
     let watchlistRows = watchlistEntries
       .map((record, index) => franchiseWatchlistRow(record, { index }))
       .join("");
@@ -649,16 +683,20 @@
       .join("");
     let combinedRows = combinedEntries
       .map((record) =>
-        record.film
-          ? franchiseFilmRow(record)
-          : franchiseWatchlistRow(record, { statusCell: true }),
+        record.unseen
+          ? unseenFilmRow(record, { combined: true })
+          : record.film
+            ? franchiseFilmRow(record)
+            : franchiseWatchlistRow(record, { statusCell: true }),
       )
       .join("");
     let combinedGrid = combinedEntries
       .map((record) =>
-        record.film
-          ? filmCard(record)
-          : franchiseWatchlistCard(record, { statusBody: true }),
+        record.unseen
+          ? unseenFilmCard(record)
+          : record.film
+            ? filmCard(record)
+            : franchiseWatchlistCard(record, { statusBody: true }),
       )
       .join("");
     let upNextItems =
@@ -667,9 +705,10 @@
     let nextWatchlist = upNextItems.length
       ? `<section class="franchise-next-watch"><h2>${escape(ui(upNextItems.length > 1 ? "Up next" : "Next unwatched"))}</h2><div class="franchise-next-watch-list">${upNextItems.map((item) => `<div class="film-table-cell">${window.renderFilmPoster(window.watchlistFilmLike(item), "thumb")}<span><a class="table-film-link" href="${escape(window.filmPageUrl(item.supabaseFilmId))}"><strong>${escape(window.localizedFilmTitle?.(window.watchlistFilmLike(item)) || item.title)}</strong></a><span class="leaderboard-meta">${escape(item.year || "")}${item.tier ? ` · ${escape(ui("Tier"))} ${escape(window.renderTierWithModifier(item.tier, item.tierModifier))}` : ""}</span></span></div>`).join("")}</div></section>`
       : "";
-    let completionCaveat = !completion.watchlistCount
-      ? `<p class="franchise-completion-caveat">${escape(ui("All known films watched. Completion counts known films only — add missing entries to the watchlist to track true coverage."))}</p>`
-      : "";
+    let completionCaveat =
+      completion.total > 0 && completion.watchedCount === completion.total
+        ? `<p class="franchise-completion-caveat">${escape(ui("All known films watched."))}</p>`
+        : "";
     let watchlistOrderControls =
       canEdit && watchlistEntries.length && !combinedView
         ? `<div class="period-edit-controls"><button type="button" class="sort-order-button" data-franchise-watchlist-order-edit-toggle${busy ? " disabled" : ""}>${escape(ui(watchlistOrderEditMode ? "Finish order" : "Reorder"))}</button>${watchlistOrderEditMode ? `<span>${escape(ui("Edits global watchlist order inside the same interest tier only."))}</span>` : ""}</div>`
@@ -710,13 +749,13 @@
     ${trophyBannerHtml}
     ${window.renderCollectionViewController({ view: collectionPageView, overviewUrl: window.franchisePageUrl(franchise.id), awardsUrl: `${window.franchisePageUrl(franchise.id)}&collection-view=awards`, escape, ui })}
     <div data-collection-page-view="films" ${collectionPageView === "films" ? "" : "hidden"}>
-    ${window.renderDetailStats({ itemsHtml: `<span><b>${completion.watchedCount}</b> ${escape(ui("Watched"))}</span>${completion.watchlistCount ? `<span><b>${completion.watchlistCount}</b> Watchlist</span>` : ""}<span><b>${completion.total}</b> ${escape(ui("Known"))}</span><span><b>${completion.percent}%</b> ${escape(ui("Complete"))}</span>${years.length ? `<span><b>${Math.min(...years)}–${Math.max(...years)}</b> ${escape(ui("Years"))}</span>` : ""}<span><b>${children.length}</b> ${escape(ui("Child franchises"))}</span>${window.renderRatingStatisticsItems(ratingStatistics, { escape, ui })}` })}
+    ${window.renderDetailStats({ itemsHtml: `<span><b>${completion.watchedCount}</b> ${escape(ui("Watched"))}</span>${completion.unseenCount ? `<span><b>${completion.unseenCount}</b> ${escape(ui("Unseen"))}</span>` : ""}${completion.watchlistCount ? `<span><b>${completion.watchlistCount}</b> Watchlist</span>` : ""}<span><b>${completion.total}</b> ${escape(ui("Known"))}</span><span><b>${completion.percent}%</b> ${escape(ui("Complete"))}</span>${years.length ? `<span><b>${Math.min(...years)}–${Math.max(...years)}</b> ${escape(ui("Years"))}</span>` : ""}<span><b>${children.length}</b> ${escape(ui("Child franchises"))}</span>${window.renderRatingStatisticsItems(ratingStatistics, { escape, ui })}` })}
     ${window.renderSupabaseEntityNote({ entityKind: "franchise", entityKey: franchise.id, note: noteState.note, editing: noteState.editing, busy: noteState.busy, draft: noteState.draft, label: ui("Franchise note"), escape })}
     <div class="project-progress-meter project-progress-meter--detail" aria-label="${escape(ui("{percent} percent complete", { percent: completion.percent }))}"><span style="width:${escape(completion.percent)}%"></span></div>
     ${completionCaveat}
     ${nextWatchlist}
     ${children.length ? `<section class="franchise-child-section"><h2>${escape(ui("Subfranchises"))}</h2><div class="franchise-child-links">${childLinks}</div></section>` : ""}
-    <h2>${escape(ui("Films"))}</h2>${sortControls}${localRankControls}${
+    <h2>${escape(ui(combinedView ? "Films" : "Watched"))}</h2>${sortControls}${localRankControls}${
       combinedView
         ? filmView === "grid"
           ? `<div class="film-grid franchise-film-grid">${combinedGrid || `<p>${escape(ui("No films"))}</p>`}</div>`
@@ -724,6 +763,7 @@
         : `${filmView === "grid" ? `<div class="film-grid franchise-film-grid">${filmGrid || `<p>${escape(ui("No films"))}</p>`}</div>` : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Rank"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Rating"))}</th><th>${escape(ui("Rewatch tier"))}</th></tr></thead><tbody>${rows || `<tr><td colspan="5">${escape(ui("No films"))}</td></tr>`}</tbody></table></div>`}
     ${watchlistRows ? `<h2>Watchlist</h2>${watchlistBulkTierControls}${watchlistOrderControls}${filmView === "grid" ? `<div class="film-grid franchise-film-grid">${watchlistGrid}</div>` : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Interest"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Tier"))}</th></tr></thead><tbody>${watchlistRows}</tbody></table></div>`}` : ""}`
     }
+    ${!combinedView && unseenRows ? `<section class="franchise-unseen"><h2>${escape(ui("Unseen"))}</h2>${filmView === "grid" ? `<div class="film-grid franchise-film-grid">${unseenGrid}</div>` : window.renderLeaderboardTable({ headers: [ui("Rank"), ui("Film"), ui("Director"), ui("Status")].map(escape), rows: unseenRows })}</section>` : ""}
     ${otherRows ? `<section class="franchise-other-watched"><h2>${escape(ui("Shorts, docs & TV"))}</h2>${filmView === "grid" ? `<div class="film-grid franchise-film-grid">${otherGrid}</div>` : window.renderLeaderboardTable({ headers: [ui("Year"), ui("Title"), ui("Director"), ui("Type"), ui("Rating"), ui("Rewatch tier")].map(escape), rows: otherRows })}</section>` : ""}</div>
     <div data-collection-page-view="awards" ${collectionPageView === "awards" ? "" : "hidden"}>${window.renderCollectionAwardsView(collectionAwardModel, { escape, ui, buildUrl: canEdit ? window.collectionBallotUrl("franchise", franchise.id) : "" })}</div>`;
     if (!boundContainerEvents) {
@@ -865,7 +905,10 @@
     window.bindSupabaseWatchlistBulkTierControl({
       container,
       entries: () =>
-        (window.ensureFranchiseIndex()[franchiseId]?.watchlistFilms || [])
+        (
+          window.ensureFranchiseIndex({ includeCatalog: true })[franchiseId]
+            ?.watchlistFilms || []
+        )
           .map((entry) => window.findWatchlistItemById?.(entry.itemId))
           .filter(Boolean),
       onStart: () => {
@@ -883,7 +926,7 @@
       await window.ensureOskarsData({
         domains: window.OSKARS_ENTRY_HYDRATION_DOMAINS,
       });
-      franchiseIndex = window.ensureFranchiseIndex();
+      franchiseIndex = window.ensureFranchiseIndex({ includeCatalog: true });
       franchise = franchiseIndex[franchiseId] || null;
       if (franchise && filmSort === "local") {
         let allTimeOrderedEntries = franchise.films

@@ -29,6 +29,7 @@
   let orderedFilmIds = [];
   let applyResult = null;
   let isMutating = false;
+  let dealtSide = null; // side picked since the last render, dealt in by it
   let filmDirectors = new Map();
   let autoApply =
     typeof localStorage !== "undefined" &&
@@ -110,37 +111,22 @@
     let upcoming = meta.upcoming || [];
     let groupLabel = side === "a" ? "Group A" : "Group B";
     let keyHint = side === "a" ? "←" : "→";
-    let stackClass = remaining > 1 ? "watchlist-merge-deck-stack" : "";
     let countLabel = Number.isInteger(remaining)
       ? window.uiCount?.(remaining, "film", "films") || `${remaining} films`
       : "";
 
-    let deckUnderlayHtml = "";
-    if (upcoming.length > 0) {
-      let cardsHtml = upcoming
-        .slice(0, 2)
-        .map((upItem, idx) => {
-          let upFilm = upItem?.films || upItem?.film || upItem || {};
-          let upPosterUrl = upFilm.poster_url || upFilm.poster?.url;
-          let upIndex = idx + 1;
-          let artHtml = upPosterUrl
-            ? `<img src="${escape(upPosterUrl)}" alt="" loading="lazy" decoding="async">`
-            : `<div class="film-poster-placeholder-art" aria-hidden="true">🎬</div>`;
-          return `<div class="watchlist-merge-deck-underlay-card watchlist-merge-deck-underlay-card--${upIndex} watchlist-merge-deck-underlay-card--${side}" aria-hidden="true">
-            <div class="watchlist-merge-deck-underlay-poster">${artHtml}</div>
-          </div>`;
-        })
-        .reverse()
-        .join("");
-      deckUnderlayHtml = `<div class="watchlist-merge-deck-underlay" aria-hidden="true">${cardsHtml}</div>`;
-    }
+    let deckUnderlayHtml = window.renderMergeDeckUnderlay(
+      upcoming,
+      side,
+      escape,
+    );
 
     let director = resolveFilmDirector(film);
     let directorHtml = director
       ? `<div class="watchlist-merge-card-director" title="${escape(director)}">${escape(ui("by"))} ${escape(director)}</div>`
       : "";
 
-    return `<article class="film-card watchlist-card watchlist-merge-choice-card ${stackClass}" data-watchlist-merge-pick="${side}" tabindex="0" role="button" aria-label="${escape(film.title || "film")}">
+    return `<article class="watchlist-card watchlist-merge-choice-card" data-watchlist-merge-pick="${side}" tabindex="0" role="button" aria-label="${escape(film.title || "film")}">
       ${deckUnderlayHtml}
       <div class="watchlist-merge-card-header">
         <span class="watchlist-merge-group-badge">${escape(groupLabel)}</span>
@@ -207,7 +193,8 @@
             : step === "done"
               ? renderDone()
               : renderSetup();
-    container.innerHTML = `${header}${body}`;
+    window.renderMergeView(container, `${header}${body}`, { dealtSide });
+    dealtSide = null;
   }
 
   async function chooseCollection(kind, id) {
@@ -324,6 +311,7 @@
       }
       step = "preview";
     }
+    dealtSide = side;
     render();
   }
 
