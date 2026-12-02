@@ -150,41 +150,82 @@
   }
 
   function renderRankingsMatrix(yearMap, populatedYears) {
+    function emptyStats() {
+      return { total: 0, ranked: 0, unranked: 0, unreviewed: 0 };
+    }
+
+    function addStats(target, stats) {
+      target.total += stats.total;
+      target.ranked += stats.ranked;
+      target.unranked += stats.unranked;
+      target.unreviewed += stats.unreviewed;
+    }
+
+    let decadeMap = new Map();
+    let centuryMap = new Map();
+    let allTimeStats = emptyStats();
+    for (let [year, stats] of yearMap) {
+      addStats(allTimeStats, stats);
+      let decade = `${Math.floor(year / 10) * 10}s`;
+      if (!decadeMap.has(decade)) decadeMap.set(decade, emptyStats());
+      addStats(decadeMap.get(decade), stats);
+      let century = `${Math.floor(year / 100) * 100}s`;
+      if (!centuryMap.has(century)) centuryMap.set(century, emptyStats());
+      addStats(centuryMap.get(century), stats);
+    }
+
+    function periodClass(stats) {
+      if (!stats || stats.total === 0) return "is-empty";
+      return stats.unranked === 0 ? "is-complete" : "is-in-progress";
+    }
+
+    function periodAttrs(label, stats, attrName = "data-period-status") {
+      if (!stats || stats.total === 0) {
+        return `title="${escape(label)}: No films"`;
+      }
+      let reviewPart = stats.unreviewed
+        ? ` · ${stats.unreviewed} awaiting review`
+        : "";
+      return `title="${escape(label)}: ${stats.ranked} ranked · ${stats.unranked} unranked${reviewPart}" ${attrName}="${stats.unranked === 0 ? "complete" : "in-progress"}"`;
+    }
+
+    function periodContent(label, stats) {
+      let indicator = "";
+      if (stats && stats.total > 0) {
+        indicator =
+          stats.unranked === 0
+            ? '<span class="rankings-cell-indicator" aria-hidden="true">✓</span>'
+            : `<span class="rankings-cell-indicator" aria-hidden="true">${stats.unranked}</span>`;
+      }
+      return `${escape(label)}${indicator}`;
+    }
+
     let matrixHtml = window.renderPeriodIndexMatrix({
       years: populatedYears,
       allTimeUrl: window.periodRankingPageUrl("alltime", "alltime", category),
+      allTimeClass: () => periodClass(allTimeStats),
+      allTimeAttrs: () => periodAttrs("All-time", allTimeStats),
+      allTimeContent: (label) => periodContent(label, allTimeStats),
       centuryUrl: (century) =>
         window.periodRankingPageUrl("century", century, category),
+      centuryClass: (century) => periodClass(centuryMap.get(century)),
+      centuryAttrs: (century) => periodAttrs(century, centuryMap.get(century)),
+      centuryContent: (century) =>
+        periodContent(century, centuryMap.get(century)),
       decadeUrl: (decade) =>
         window.periodRankingPageUrl("decade", decade, category),
+      decadeClass: (decade) => periodClass(decadeMap.get(decade)),
+      decadeAttrs: (decade) => periodAttrs(decade, decadeMap.get(decade)),
+      decadeContent: (decade) => periodContent(decade, decadeMap.get(decade)),
       yearUrl: (yearStr) => {
         let y = Number(yearStr);
         return window.periodRankingPageUrl("year", y, category);
       },
-      yearClass: (yearStr) => {
-        let stats = yearMap.get(Number(yearStr));
-        if (!stats || stats.total === 0) return "is-empty";
-        return stats.unranked === 0 ? "is-complete" : "is-in-progress";
-      },
-      yearAttrs: (yearStr) => {
-        let stats = yearMap.get(Number(yearStr));
-        if (!stats || stats.total === 0) return `title="${yearStr}: No films"`;
-        let reviewPart = stats.unreviewed
-          ? ` · ${stats.unreviewed} awaiting review`
-          : "";
-        return `title="${yearStr}: ${stats.ranked} ranked · ${stats.unranked} unranked${reviewPart}" data-year-status="${stats.unranked === 0 ? "complete" : "in-progress"}"`;
-      },
-      yearContent: (yearStr) => {
-        let stats = yearMap.get(Number(yearStr));
-        let indicator = "";
-        if (stats && stats.total > 0) {
-          indicator =
-            stats.unranked === 0
-              ? '<span class="rankings-cell-indicator" aria-hidden="true">✓</span>'
-              : `<span class="rankings-cell-indicator" aria-hidden="true">${stats.unranked}</span>`;
-        }
-        return `${escape(yearStr)}${indicator}`;
-      },
+      yearClass: (yearStr) => periodClass(yearMap.get(Number(yearStr))),
+      yearAttrs: (yearStr) =>
+        periodAttrs(yearStr, yearMap.get(Number(yearStr)), "data-year-status"),
+      yearContent: (yearStr) =>
+        periodContent(yearStr, yearMap.get(Number(yearStr))),
     });
 
     return `<section class="rankings-section rankings-matrix-section">

@@ -18,6 +18,7 @@
   let pairQueue = null;
   let isMutating = false;
   let applyResult = null;
+  let customPairingOpen = {};
   let dealtSide = null; // side picked since the last render, dealt in by it
   let filmDirectors = new Map();
   let pendingDirectorFetches = new Set();
@@ -245,18 +246,9 @@
         watchlistPicker.selectedTiers.values().next().value || "";
     }
     let blocks = window.watchlistOrderingBlocks(watchlistPicker.tier);
-    let pool = blocks;
-    if (watchlistPicker.decade) {
-      let filtered = blocks.filter((b) =>
-        b.years.some(
-          (y) =>
-            (window.getDecadeKey
-              ? window.getDecadeKey(y)
-              : `${Math.floor(y / 10) * 10}s`) === watchlistPicker.decade,
-        ),
-      );
-      pool = filtered;
-    }
+    let pool = blocks.filter((block) =>
+      matchesDecadeFocus(block, watchlistPicker),
+    );
     if (!pool.length) {
       watchlistPicker.blockAId = "";
       watchlistPicker.blockBId = "";
@@ -306,13 +298,9 @@
         rewatchlistPicker.selectedTiers.values().next().value || "";
     }
     let blocks = window.rewatchOrderingBlocks(rewatchlistPicker.tier);
-    let pool = blocks;
-    if (rewatchlistPicker.decade) {
-      let filtered = blocks.filter((b) =>
-        b.decades.includes(rewatchlistPicker.decade),
-      );
-      pool = filtered;
-    }
+    let pool = blocks.filter((block) =>
+      matchesDecadeFocus(block, rewatchlistPicker),
+    );
     if (!pool.length) {
       rewatchlistPicker.blockAId = "";
       rewatchlistPicker.blockBId = "";
@@ -835,6 +823,34 @@
     </div>`;
   }
 
+  function decadeKey(year) {
+    return year > 0
+      ? window.getDecadeKey
+        ? window.getDecadeKey(year)
+        : `${Math.floor(year / 10) * 10}s`
+      : "unknown";
+  }
+
+  function selectedDecades(picker) {
+    return picker.decade ? picker.decade.split(",").filter(Boolean) : [];
+  }
+
+  function decadeLabel(key) {
+    return key === "unknown" ? "Unknown year" : key;
+  }
+
+  function decadeFocusLabel(picker) {
+    return selectedDecades(picker).map(decadeLabel).join(", ");
+  }
+
+  function matchesDecadeFocus(block, picker) {
+    let selected = selectedDecades(picker);
+    return (
+      !selected.length ||
+      block.years.some((year) => selected.includes(decadeKey(year)))
+    );
+  }
+
   function getActiveTierPairs(picker, isRewatch = false) {
     let activeTiers = picker.selectedTiers
       ? [...picker.selectedTiers]
@@ -853,16 +869,7 @@
         ? window.rewatchOrderingBlocks(t)
         : window.watchlistOrderingBlocks(t);
       unfilteredBlocks.push(...blocks.map((block) => ({ ...block, tier: t })));
-      if (picker.decade) {
-        blocks = blocks.filter((b) =>
-          b.years.some(
-            (y) =>
-              (window.getDecadeKey
-                ? window.getDecadeKey(y)
-                : `${Math.floor(y / 10) * 10}s`) === picker.decade,
-          ),
-        );
-      }
+      blocks = blocks.filter((block) => matchesDecadeFocus(block, picker));
       blocks.forEach((b) => {
         allBlocks.push({ ...b, tier: t });
       });
@@ -980,7 +987,7 @@
   function renderDecadeButtons(currentMode, availableDecades, allBlocks) {
     let isRewatch = currentMode === "rewatchlist";
     let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-    let selectedDecade = picker.decade || "";
+    let selected = selectedDecades(picker);
 
     if (!availableDecades || !availableDecades.length) {
       return "";
@@ -988,40 +995,35 @@
 
     let buttonsHtml = availableDecades
       .map((dec) => {
-        let decBlocks = allBlocks.filter((b) =>
-          b.years.some(
-            (y) =>
-              (window.getDecadeKey
-                ? window.getDecadeKey(y)
-                : `${Math.floor(y / 10) * 10}s`) === dec,
-          ),
+        let decBlocks = allBlocks.filter((block) =>
+          block.years.some((year) => decadeKey(year) === dec),
         );
-        let isActive = dec === selectedDecade;
+        let isActive = selected.includes(dec);
         let isComplete =
           decBlocks.length === 1 && decBlocks[0].isDecadeComplete;
         let statusBadge = isComplete
           ? `<span class="merge-decade-badge-complete" title="All films in decade united">✓</span>`
           : `<small class="merge-decade-count">${decBlocks.length}</small>`;
 
-        return `<button type="button" class="merge-decade-button${isActive ? " is-active" : ""}" data-merge-decade-toggle="${escape(dec)}">
-          <span class="merge-decade-label">${escape(dec)}</span>
+        return `<button type="button" class="merge-decade-button${isActive ? " is-active" : ""}" data-merge-decade-toggle="${escape(dec)}" aria-pressed="${isActive}">
+          <span class="merge-decade-label">${escape(decadeLabel(dec))}</span>
           ${statusBadge}
         </button>`;
       })
       .join("");
 
-    let allActive = !selectedDecade;
+    let allActive = !selected.length;
 
     return `<div class="merge-sidebar-panel merge-decade-panel">
       <div class="merge-sidebar-panel-header">
         <div class="merge-sidebar-panel-title-wrap">
           <span class="merge-sidebar-panel-title">Decade focus</span>
-          <span class="merge-sidebar-panel-count">${selectedDecade || "All"}</span>
+          <span class="merge-sidebar-panel-count">${escape(decadeFocusLabel(picker)) || "All"}</span>
         </div>
-        ${selectedDecade ? `<button type="button" class="watchlist-merge-text-action" data-merge-clear-decade>Show all</button>` : ""}
+        ${selected.length ? `<button type="button" class="watchlist-merge-text-action" data-merge-clear-decade>Show all</button>` : ""}
       </div>
       <div class="merge-decade-buttons-list">
-        <button type="button" class="merge-decade-button${allActive ? " is-active" : ""}" data-merge-decade-toggle="all">
+        <button type="button" class="merge-decade-button${allActive ? " is-active" : ""}" data-merge-decade-toggle="all" aria-pressed="${allActive}">
           <span class="merge-decade-label">All decades</span>
           <small class="merge-decade-count">${allBlocks.length}</small>
         </button>
@@ -1069,39 +1071,11 @@
 
     let availableDecades = [
       ...new Set(
-        unfilteredBlocks.flatMap((b) =>
-          b.years
-            .filter((y) => y > 0)
-            .map((y) =>
-              window.getDecadeKey
-                ? window.getDecadeKey(y)
-                : `${Math.floor(y / 10) * 10}s`,
-            ),
-        ),
+        unfilteredBlocks.flatMap((block) => block.years.map(decadeKey)),
       ),
-    ].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-
-    let decadeOptions =
-      `<option value="">All decades (${allBlocks.length} groups)</option>` +
-      availableDecades
-        .map((dec) => {
-          let decBlocks = allBlocks.filter((b) =>
-            b.years.some(
-              (y) =>
-                (window.getDecadeKey
-                  ? window.getDecadeKey(y)
-                  : `${Math.floor(y / 10) * 10}s`) === dec,
-            ),
-          );
-          let selected = dec === watchlistPicker.decade ? " selected" : "";
-          let isComplete =
-            decBlocks.length === 1 && decBlocks[0].isDecadeComplete;
-          let statusText = isComplete
-            ? " · Complete"
-            : ` · ${decBlocks.length} groups`;
-          return `<option value="${escape(dec)}"${selected}>${escape(dec)}${statusText}</option>`;
-        })
-        .join("");
+    ].sort(
+      (a, b) => (parseInt(a, 10) || Infinity) - (parseInt(b, 10) || Infinity),
+    );
 
     let chipsHtml = allBlocks
       .map((b) => {
@@ -1122,9 +1096,6 @@
                 b.tier === watchlistPicker.tier
               ? " watchlist-merge-block-chip--group-b"
               : "";
-        let decadeBadge = b.isDecadeComplete
-          ? `<span class="watchlist-merge-decade-badge" title="Covers all films in ${escape(b.completeDecades.join(", "))} for this tier">${escape(b.completeDecades.join(", "))} complete</span>`
-          : "";
         let splitBtn = !b.isSingle
           ? `<button type="button" class="watchlist-merge-block-split" data-merge-split-block="${escape(b.id)}" data-merge-tier="${escape(b.tier)}" aria-label="Split ${escape(b.label)} into single years">×</button>`
           : "";
@@ -1132,7 +1103,7 @@
           activeTiers.length > 1
             ? `<span class="watchlist-merge-scope-badge">Tier ${escape(b.tier)}</span>`
             : "";
-        return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}${tierBadge}<strong class="watchlist-merge-block-label">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${decadeBadge}${splitBtn}</span>`;
+        return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}${tierBadge}<strong class="watchlist-merge-block-label" title="${escape(b.years.map((year) => year || "Unknown year").join(", "))}">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
       })
       .join("");
 
@@ -1140,7 +1111,7 @@
       chipsHtml =
         activeTiers.length === 0
           ? `<p class="setup-year-section-empty">No tiers selected. Click tier buttons above to view candidate blocks.</p>`
-          : `<p class="setup-year-section-empty">No films in candidate blocks for selected tier(s)${watchlistPicker.decade ? " in " + escape(watchlistPicker.decade) : ""}.</p>`;
+          : `<p class="setup-year-section-empty">No films in candidate blocks for selected tier(s)${watchlistPicker.decade ? " in " + escape(decadeFocusLabel(watchlistPicker)) : ""}.</p>`;
     }
 
     let blockOptionsA = allBlocks
@@ -1212,7 +1183,7 @@
         : "";
 
       let pairingTitle = watchlistPicker.decade
-        ? `Suggested pairings (${escape(watchlistPicker.decade)})`
+        ? `Suggested pairings (${escape(decadeFocusLabel(watchlistPicker))})`
         : activeTiers.length > 1
           ? `Suggested pairings (${tiersWithPairsCount} tiers)`
           : "Suggested pairings";
@@ -1231,8 +1202,8 @@
     } else if (allBlocks.length === 1 && watchlistPicker.decade) {
       let singleB = allBlocks[0];
       let completeMsg = singleB.isDecadeComplete
-        ? `<strong>${escape(watchlistPicker.decade)} complete</strong> · 1 ordered group includes all films in this decade (<strong>${escape(singleB.label)}</strong>).`
-        : `1 ordered group for ${escape(watchlistPicker.decade)} (<strong>${escape(singleB.label)}</strong>).`;
+        ? `<strong>${escape(decadeFocusLabel(watchlistPicker))} complete</strong> · 1 group · ${singleB.count} films.`
+        : `1 group · ${singleB.count} films.`;
       suggestedHtml = `<div class="watchlist-merge-suggested-card watchlist-merge-suggested-card--complete">
         <p class="watchlist-merge-complete-note">${completeMsg}</p>
       </div>`;
@@ -1293,7 +1264,7 @@
       </div>`
         : "";
 
-    let advancedHtml = `<details class="watchlist-merge-advanced-details">
+    let advancedHtml = `<details class="watchlist-merge-advanced-details" data-merge-pairing-mode="${mode}"${customPairingOpen[mode] ? " open" : ""}>
       <summary class="watchlist-merge-advanced-summary">
         <span>Candidate Groups &amp; Custom Pairing</span>
         <span class="watchlist-merge-advanced-count">${allBlocks.length} groups</span>
@@ -1301,7 +1272,7 @@
       <div class="watchlist-merge-advanced-content">
         <div class="watchlist-merge-blocks-overview">
           <div class="watchlist-merge-blocks-header">
-            <span class="watchlist-merge-blocks-title">Candidate blocks${watchlistPicker.decade ? ` (${escape(watchlistPicker.decade)})` : " (merge sort)"}</span>
+            <span class="watchlist-merge-blocks-title">Candidate blocks${watchlistPicker.decade ? ` (${escape(decadeFocusLabel(watchlistPicker))})` : " (merge sort)"}</span>
             <div class="watchlist-merge-blocks-actions">
               ${watchlistPicker.decade ? '<button type="button" class="watchlist-merge-text-action" data-merge-clear-decade>Show all decades</button>' : ""}
               <a class="sort-order-button" href="rankings.html?category=watchlist">Order year shelves</a>
@@ -1311,13 +1282,9 @@
           <div class="watchlist-merge-blocks-chips">${chipsHtml}</div>
         </div>
         ${customPairHtml}
-        <p class="watchlist-merge-rule-note">Interest tier guard rail active: comparisons only occur between films with the same exact tier refinement (e.g. S+, S, S-). Shelves with only one group auto-pass.</p>
+        <p class="watchlist-merge-rule-note">Pairs stay within the same exact tier.</p>
       </div>
     </details>`;
-
-    let hiddenDecadeSelect = availableDecades.length
-      ? `<select data-merge-watchlist-decade style="display:none;">${decadeOptions}</select>`
-      : "";
 
     return `<section class="watchlist-merge-setup" data-watchlist-merge-setup>
       <div class="merge-setup-layout">
@@ -1330,7 +1297,6 @@
         <aside class="merge-setup-sidebar">
           ${renderTierToggles("watchlist")}
           ${renderDecadeButtons("watchlist", availableDecades, unfilteredBlocks)}
-          ${hiddenDecadeSelect}
         </aside>
       </div>
     </section>`;
@@ -1406,39 +1372,11 @@
 
     let availableDecades = [
       ...new Set(
-        unfilteredBlocks.flatMap((b) =>
-          b.years
-            .filter((y) => y > 0)
-            .map((y) =>
-              window.getDecadeKey
-                ? window.getDecadeKey(y)
-                : `${Math.floor(y / 10) * 10}s`,
-            ),
-        ),
+        unfilteredBlocks.flatMap((block) => block.years.map(decadeKey)),
       ),
-    ].sort((a, b) => parseInt(a, 10) - parseInt(b, 10));
-
-    let decadeOptions =
-      `<option value="">All decades (${allBlocks.length} groups)</option>` +
-      availableDecades
-        .map((dec) => {
-          let decBlocks = allBlocks.filter((b) =>
-            b.years.some(
-              (y) =>
-                (window.getDecadeKey
-                  ? window.getDecadeKey(y)
-                  : `${Math.floor(y / 10) * 10}s`) === dec,
-            ),
-          );
-          let selected = dec === rewatchlistPicker.decade ? " selected" : "";
-          let isComplete =
-            decBlocks.length === 1 && decBlocks[0].isDecadeComplete;
-          let statusText = isComplete
-            ? " · Complete"
-            : ` · ${decBlocks.length} groups`;
-          return `<option value="${escape(dec)}"${selected}>${escape(dec)}${statusText}</option>`;
-        })
-        .join("");
+    ].sort(
+      (a, b) => (parseInt(a, 10) || Infinity) - (parseInt(b, 10) || Infinity),
+    );
 
     let chipsHtml = allBlocks
       .map((b) => {
@@ -1461,9 +1399,6 @@
                 b.tier === rewatchlistPicker.tier
               ? " watchlist-merge-block-chip--group-b"
               : "";
-        let decadeBadge = b.isDecadeComplete
-          ? `<span class="watchlist-merge-decade-badge" title="Covers all films in ${escape(b.completeDecades.join(", "))} for this tier">${escape(b.completeDecades.join(", "))} complete</span>`
-          : "";
         let splitBtn = !b.isSingle
           ? `<button type="button" class="watchlist-merge-block-split" data-merge-split-block="${escape(b.id)}" data-merge-tier="${escape(b.tier)}" aria-label="Split ${escape(b.label)} into single years">×</button>`
           : "";
@@ -1471,7 +1406,7 @@
           activeTiers.length > 1
             ? `<span class="watchlist-merge-scope-badge">Tier ${escape(b.tier)}</span>`
             : "";
-        return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}${tierBadge}<strong class="watchlist-merge-block-label">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${decadeBadge}${splitBtn}</span>`;
+        return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}${tierBadge}<strong class="watchlist-merge-block-label" title="${escape(b.years.map((year) => year || "Unknown year").join(", "))}">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
       })
       .join("");
 
@@ -1479,7 +1414,7 @@
       chipsHtml =
         activeTiers.length === 0
           ? `<p class="setup-year-section-empty">No tiers selected. Click tier buttons above to view candidate blocks.</p>`
-          : `<p class="setup-year-section-empty">No films in candidate blocks for selected tier(s)${rewatchlistPicker.decade ? " in " + escape(rewatchlistPicker.decade) : ""}.</p>`;
+          : `<p class="setup-year-section-empty">No films in candidate blocks for selected tier(s)${rewatchlistPicker.decade ? " in " + escape(decadeFocusLabel(rewatchlistPicker)) : ""}.</p>`;
     }
 
     let blockOptionsA = allBlocks
@@ -1556,7 +1491,7 @@
         : "";
 
       let pairingTitle = rewatchlistPicker.decade
-        ? `Suggested pairings (${escape(rewatchlistPicker.decade)})`
+        ? `Suggested pairings (${escape(decadeFocusLabel(rewatchlistPicker))})`
         : activeTiers.length > 1
           ? `Suggested pairings (${tiersWithPairsCount} tiers)`
           : "Suggested pairings";
@@ -1575,8 +1510,8 @@
     } else if (allBlocks.length === 1 && rewatchlistPicker.decade) {
       let singleB = allBlocks[0];
       let completeMsg = singleB.isDecadeComplete
-        ? `<strong>${escape(rewatchlistPicker.decade)} complete</strong> · 1 ordered group includes all films in this decade (<strong>${escape(singleB.label)}</strong>).`
-        : `1 ordered group for ${escape(rewatchlistPicker.decade)} (<strong>${escape(singleB.label)}</strong>).`;
+        ? `<strong>${escape(decadeFocusLabel(rewatchlistPicker))} complete</strong> · 1 group · ${singleB.count} films.`
+        : `1 group · ${singleB.count} films.`;
       suggestedHtml = `<div class="watchlist-merge-suggested-card watchlist-merge-suggested-card--complete">
         <p class="watchlist-merge-complete-note">${completeMsg}</p>
       </div>`;
@@ -1637,7 +1572,7 @@
       </div>`
         : "";
 
-    let advancedHtml = `<details class="watchlist-merge-advanced-details">
+    let advancedHtml = `<details class="watchlist-merge-advanced-details" data-merge-pairing-mode="${mode}"${customPairingOpen[mode] ? " open" : ""}>
       <summary class="watchlist-merge-advanced-summary">
         <span>Candidate Groups &amp; Custom Pairing</span>
         <span class="watchlist-merge-advanced-count">${allBlocks.length} groups</span>
@@ -1645,7 +1580,7 @@
       <div class="watchlist-merge-advanced-content">
         <div class="watchlist-merge-blocks-overview">
           <div class="watchlist-merge-blocks-header">
-            <span class="watchlist-merge-blocks-title">Candidate blocks${rewatchlistPicker.decade ? ` (${escape(rewatchlistPicker.decade)})` : " (merge sort)"}</span>
+            <span class="watchlist-merge-blocks-title">Candidate blocks${rewatchlistPicker.decade ? ` (${escape(decadeFocusLabel(rewatchlistPicker))})` : " (merge sort)"}</span>
             <div class="watchlist-merge-blocks-actions">
               ${rewatchlistPicker.decade ? '<button type="button" class="watchlist-merge-text-action" data-merge-clear-decade>Show all decades</button>' : ""}
               <a class="sort-order-button" href="rankings.html?category=rewatchlist">Order year shelves</a>
@@ -1655,13 +1590,9 @@
           <div class="watchlist-merge-blocks-chips">${chipsHtml}</div>
         </div>
         ${customPairHtml}
-        <p class="watchlist-merge-rule-note">Interest tier guard rail active: comparisons only occur between films with the same exact tier refinement (e.g. S+, S, S-). Shelves with only one group auto-pass.</p>
+        <p class="watchlist-merge-rule-note">Pairs stay within the same exact tier.</p>
       </div>
     </details>`;
-
-    let hiddenDecadeSelect = availableDecades.length
-      ? `<select data-merge-rewatchlist-decade style="display:none;">${decadeOptions}</select>`
-      : "";
 
     return `<section class="watchlist-merge-setup" data-watchlist-merge-setup>
       <div class="merge-setup-layout">
@@ -1674,7 +1605,6 @@
         <aside class="merge-setup-sidebar">
           ${renderTierToggles("rewatchlist")}
           ${renderDecadeButtons("rewatchlist", availableDecades, unfilteredBlocks)}
-          ${hiddenDecadeSelect}
         </aside>
       </div>
     </section>`;
@@ -1725,7 +1655,7 @@
             let splitBtn = !b.isSingle
               ? `<button type="button" class="watchlist-merge-block-split" data-merge-split-block="${escape(b.id)}" title="Split into single years" aria-label="Split ${escape(b.label)} into single years">×</button>`
               : "";
-            return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}<strong class="watchlist-merge-block-label">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
+            return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}<strong class="watchlist-merge-block-label" title="${escape(b.years.map((year) => year || "Unknown year").join(", "))}">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
           })
           .join("")
       : "<p>No candidate years in this scope.</p>";
@@ -1842,7 +1772,7 @@
       </div>`
         : "";
 
-    let advancedHtml = `<details class="watchlist-merge-advanced-details">
+    let advancedHtml = `<details class="watchlist-merge-advanced-details" data-merge-pairing-mode="${mode}"${customPairingOpen[mode] ? " open" : ""}>
       <summary class="watchlist-merge-advanced-summary">
         <span>Candidate Groups &amp; Custom Pairing</span>
         <span class="watchlist-merge-advanced-count">${blocks.length} groups</span>
@@ -2311,7 +2241,7 @@
               ? rewatchlistPicker.decade
               : "";
         statusNote = decade
-          ? `<p class="watchlist-merge-all-complete">All candidate groups in ${escape(decade)} united! Decade ordering is complete.</p>`
+          ? `<p class="watchlist-merge-all-complete">All candidate groups in ${escape(decade.split(",").map(decadeLabel).join(", "))} united! Decade ordering is complete.</p>`
           : `<p class="watchlist-merge-all-complete">All candidate groups united! Tier ordering is complete.</p>`;
         actionsHtml = `${backLink}
           <button type="button" class="sort-order-button" data-merge-again>Back to merge setup</button>`;
@@ -2333,6 +2263,9 @@
   }
 
   function render() {
+    let advanced = container.querySelector(".watchlist-merge-advanced-details");
+    if (advanced)
+      customPairingOpen[advanced.dataset.mergePairingMode] = advanced.open;
     let finishRender = window.startOskarsPerformance?.("merge:render");
     let header = window.renderDetailHeader({
       mainHtml: "<h1>Merge rankings</h1>",
@@ -3075,11 +3008,16 @@
       pairQueue = null;
       let dec = decBtn.dataset.mergeDecadeToggle;
       let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
-      if (dec === "all" || dec === "" || picker.decade === dec) {
-        picker.decade = "";
-      } else {
-        picker.decade = dec;
-      }
+      let selected = new Set(selectedDecades(picker));
+      if (dec === "all" || !dec) selected.clear();
+      else if (selected.has(dec)) selected.delete(dec);
+      else selected.add(dec);
+      picker.decade = [...selected]
+        .sort(
+          (a, b) =>
+            (parseInt(a, 10) || Infinity) - (parseInt(b, 10) || Infinity),
+        )
+        .join(",");
       let url = new URL(window.location.href);
       if (picker.decade) {
         url.searchParams.set("decade", picker.decade);
@@ -3335,44 +3273,6 @@
       return;
     }
 
-    // Watchlist decade select
-    let wlDecade = event.target.closest("[data-merge-watchlist-decade]");
-    if (wlDecade) {
-      pairQueue = null;
-      watchlistPicker.decade = wlDecade.value;
-      watchlistPicker.blockAId = "";
-      watchlistPicker.blockBId = "";
-      ensureWatchlistPickerDefaults();
-      let url = new URL(window.location.href);
-      if (watchlistPicker.decade) {
-        url.searchParams.set("decade", watchlistPicker.decade);
-      } else {
-        url.searchParams.delete("decade");
-      }
-      window.history.replaceState({}, "", url.toString());
-      render();
-      return;
-    }
-
-    // Rewatchlist decade select
-    let rwlDecade = event.target.closest("[data-merge-rewatchlist-decade]");
-    if (rwlDecade) {
-      pairQueue = null;
-      rewatchlistPicker.decade = rwlDecade.value;
-      rewatchlistPicker.blockAId = "";
-      rewatchlistPicker.blockBId = "";
-      ensureRewatchlistPickerDefaults();
-      let url = new URL(window.location.href);
-      if (rewatchlistPicker.decade) {
-        url.searchParams.set("decade", rewatchlistPicker.decade);
-      } else {
-        url.searchParams.delete("decade");
-      }
-      window.history.replaceState({}, "", url.toString());
-      render();
-      return;
-    }
-
     let watchedRating = event.target.closest("[data-merge-watched-rating]");
     if (watchedRating) {
       watchedPicker.rating = watchedRating.value;
@@ -3437,6 +3337,9 @@
       if (mode === "watchlist") ensureWatchlistPickerDefaults();
       else if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
       render();
+      container
+        .querySelector(`[data-merge-block="${side}"]`)
+        ?.focus({ preventScroll: true });
       return;
     }
   });

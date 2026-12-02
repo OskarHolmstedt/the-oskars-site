@@ -28,9 +28,9 @@
   }
 
   /**
-   * Formats release years as contiguous spans, decades, or disjoint lists.
+   * Formats release years as complete periods, contiguous spans, or disjoint lists.
    * @param {number[]} years
-   * @param {{completeDecades?: string[]}} [options]
+   * @param {{completeDecades?: string[], candidateYears?: number[]}} [options]
    * @returns {string}
    */
   window.formatShelfMergeBlockLabel = function (years, options = {}) {
@@ -39,6 +39,43 @@
       (a, b) => a - b,
     );
     if (!sorted.length) return "";
+
+    let candidates = new Set(options.candidateYears || []);
+    if (
+      candidates.size &&
+      sorted.length === candidates.size &&
+      sorted.every((year) => candidates.has(year))
+    ) {
+      return "All-time";
+    }
+    if (sorted.includes(0)) {
+      return sorted.map((year) => year || "Unknown year").join(", ");
+    }
+    if (candidates.size && sorted.every((year) => year > 0)) {
+      let centuries = [
+        ...new Set(sorted.map((year) => Math.floor(year / 100))),
+      ];
+      let selected = new Set(sorted);
+      if (
+        centuries.every((century) =>
+          [...candidates]
+            .filter((year) => year > 0 && Math.floor(year / 100) === century)
+            .every((year) => selected.has(year)),
+        )
+      ) {
+        return centuries
+          .map((century) => {
+            let ordinal = century + 1;
+            let lastTwo = ordinal % 100;
+            let suffix =
+              lastTwo >= 11 && lastTwo <= 13
+                ? "th"
+                : { 1: "st", 2: "nd", 3: "rd" }[ordinal % 10] || "th";
+            return `${ordinal}${suffix}`;
+          })
+          .join(", ");
+      }
+    }
 
     let runs = [];
     let current = [sorted[0]];
@@ -63,10 +100,15 @@
     });
 
     let baseLabel = parts.join(", ");
-    if (options.completeDecades && options.completeDecades.length === 1) {
-      let dec = options.completeDecades[0];
-      if (baseLabel === dec) return baseLabel;
-      return `${dec} (${baseLabel})`;
+    if (
+      options.completeDecades?.length &&
+      sorted.every(
+        (year) =>
+          year > 0 &&
+          options.completeDecades.includes(`${Math.floor(year / 10) * 10}s`),
+      )
+    ) {
+      return options.completeDecades.join(", ");
     }
     return baseLabel;
   };

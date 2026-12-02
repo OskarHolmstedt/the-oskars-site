@@ -43,6 +43,21 @@
     return created.id;
   }
 
+  /** Resolves or creates the current owner's personal ceremony before its first nomination. @param {string} scope Period key. @param {'years'|'decades'|'centuries'|'allTime'} scopeType Period type. @returns {Promise<string>} Personal award UUID. */
+  window.ensureSupabasePersonalAward = async function (scope, scopeType) {
+    let isCurrent = window.supabaseWorkspaceContext.beginWorkspaceMutation();
+    let ready = await window.ensureSupabaseClient();
+    if (!ready) throw new Error("Supabase not configured.");
+    window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
+    let id = await getOrCreateSupabasePersonalAwardId(
+      ready.client,
+      scope,
+      scopeType,
+    );
+    window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
+    return id;
+  };
+
   /**
    * Loads the signed-in user's personal nominations for one scope and
    * category, ordered by placement, joined with films. Not cached, same

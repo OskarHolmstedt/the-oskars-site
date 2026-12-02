@@ -108,12 +108,11 @@
       }
     }
     let populatedYears = [
-      ...new Set(
-        tierRows.map((r) => window.rewatchOrderYear(r)).filter((y) => y > 0),
-      ),
+      ...new Set(tierRows.map((r) => window.rewatchOrderYear(r))),
     ];
     let decadePopulatedYears = new Map();
     for (let y of populatedYears) {
+      if (y <= 0) continue;
       let dec = window.getDecadeKey
         ? window.getDecadeKey(y)
         : `${Math.floor(y / 10) * 10}s`;
@@ -146,9 +145,10 @@
         return {
           id: years.join(","),
           years,
-          label: years.includes(0)
-            ? years.map((year) => year || "Unknown year").join(", ")
-            : window.formatShelfMergeBlockLabel(years, { completeDecades }),
+          label: window.formatShelfMergeBlockLabel(years, {
+            completeDecades,
+            candidateYears: populatedYears,
+          }),
           count: scope(tier, years, tierRows).length,
           isSingle: years.length === 1,
           decades: [...blockDecades],
@@ -156,7 +156,11 @@
           isDecadeComplete: completeDecades.length > 0,
         };
       })
-      .sort((a, b) => Math.min(...a.years) - Math.min(...b.years));
+      .sort(
+        (a, b) =>
+          Math.min(...a.years.filter((year) => year > 0)) -
+          Math.min(...b.years.filter((year) => year > 0)),
+      );
   };
 
   /**

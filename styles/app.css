@@ -2953,14 +2953,26 @@ pre.data-panel-status {
 .period-year-grid tbody th a {
   font-weight: bold;
 }
-.period-year-grid .period-alltime-cell a,
-.period-year-grid .period-century-cell a {
+.period-year-grid
+  .period-alltime-cell
+  a:not(.is-complete, .is-in-progress, .is-empty),
+.period-year-grid
+  .period-century-cell
+  a:not(.is-complete, .is-in-progress, .is-empty) {
   border-color: rgba(135, 52, 71, 0.2) !important;
   background: var(--surface-soft) !important;
 }
-.period-year-grid .period-alltime-cell a {
+.period-year-grid
+  .period-alltime-cell
+  a:not(.is-complete, .is-in-progress, .is-empty) {
   color: var(--on-accent) !important;
   background: var(--accent) !important;
+}
+.rankings-matrix-section .period-year-grid thead th:first-child {
+  width: 96px;
+}
+.rankings-matrix-section .period-year-grid tbody th a {
+  white-space: nowrap;
 }
 .period-alltime-gap,
 .period-century-gap {
@@ -12549,6 +12561,25 @@ summary.stats-awards-score:focus-visible {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+.setup-year-film-context {
+  align-items: baseline;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 2px 6px;
+  line-height: 1.3;
+}
+.setup-year-pool-card .setup-year-film-context {
+  padding: 0 6px 6px;
+}
+.setup-year-solitaire-card .setup-year-film-context {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+.setup-year-film-rank {
+  white-space: nowrap;
+}
 .setup-year-card-actions {
   position: absolute;
   top: 4px;
@@ -12793,6 +12824,152 @@ summary.stats-awards-score:focus-visible {
   text-decoration: underline;
 }
 
+/* Period ballot solitaire cascade: chronological subceremony stacks with full posters. */
+.setup-year-solitaire-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.setup-year-solitaire-column {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+}
+.setup-year-solitaire-column.is-empty {
+  border-style: dashed;
+}
+.setup-year-solitaire-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.setup-year-solitaire-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.setup-year-solitaire-scope {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.setup-year-solitaire-count {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.setup-year-solitaire-stack {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+.setup-year-solitaire-card {
+  background: var(--surface);
+  border-radius: 8px;
+  box-shadow: 0 3px 10px rgba(51, 42, 34, 0.14);
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 160ms ease,
+    border-color 150ms ease,
+    filter 150ms ease;
+  width: 100%;
+  z-index: var(--solitaire-z, 1);
+}
+.setup-year-solitaire-card:not(:first-child) {
+  margin-top: -146%;
+}
+.setup-year-solitaire-card:hover,
+.setup-year-solitaire-card:focus-visible,
+.setup-year-solitaire-card:focus-within,
+.setup-year-solitaire-card.is-peeking {
+  border-color: var(--accent);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.32);
+  transform: translateY(-4px) scale(1.02);
+  z-index: 60;
+}
+.setup-year-solitaire-stack:has(.setup-year-solitaire-card:hover)
+  .setup-year-solitaire-card:not(:hover),
+.setup-year-solitaire-stack:has(.setup-year-solitaire-card:focus-within)
+  .setup-year-solitaire-card:not(:focus-within) {
+  filter: brightness(0.9);
+}
+.setup-year-solitaire-card .setup-year-pool-title {
+  font-size: 12px;
+  line-height: 1.25;
+  min-height: 0;
+  padding: 6px 8px 2px;
+}
+.setup-year-solitaire-card .setup-year-source-hints {
+  padding: 0 8px 4px;
+}
+.setup-year-solitaire-card .setup-year-pool-credit {
+  font-size: 11px;
+  line-height: 1.25;
+  min-height: 0;
+  padding: 0 8px 7px;
+}
+.setup-year-solitaire-more {
+  width: 100%;
+  text-align: center;
+}
+.setup-year-solitaire-done {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  padding: 20px 8px;
+  text-align: center;
+}
+.setup-year-solitaire-spread {
+  background: var(--surface-soft);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  margin-bottom: 14px;
+  padding: 12px;
+}
+.setup-year-solitaire-spread-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.setup-year-solitaire-spread-grid {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 160px));
+}
+.setup-year-solitaire-spread-toggle.is-active {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-year-solitaire-card {
+    transition: none;
+  }
+  .setup-year-solitaire-card:hover,
+  .setup-year-solitaire-card:focus-visible,
+  .setup-year-solitaire-card:focus-within,
+  .setup-year-solitaire-card.is-peeking {
+    transform: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .setup-year-solitaire-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 640px) {
   .setup-ballot-nav {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -12806,6 +12983,10 @@ summary.stats-awards-score:focus-visible {
   .setup-year-pool-grid {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
+  .setup-year-solitaire-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 
 @media (max-width: 420px) {
@@ -12815,61 +12996,8 @@ summary.stats-awards-score:focus-visible {
   .setup-year-pool-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-}
-
-.decade-merge-dialog {
-  width: min(880px, calc(100vw - 32px));
-}
-
-.decade-merge-category {
-  display: grid;
-  gap: 4px;
-  max-width: 360px;
-}
-
-.decade-merge-warning,
-.decade-merge-row small {
-  color: var(--muted);
-}
-
-.decade-merge-groups {
-  max-height: min(58vh, 620px);
-  margin-top: 16px;
-  overflow: auto;
-}
-
-.decade-merge-group h3 {
-  margin-bottom: 6px;
-}
-
-.decade-merge-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) 100px minmax(140px, 180px);
-  align-items: end;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-}
-
-.decade-merge-row > div,
-.decade-merge-row label {
-  display: grid;
-  gap: 3px;
-}
-
-.decade-merge-row input,
-.decade-merge-row select,
-.decade-merge-category select {
-  min-width: 0;
-  padding: 7px 8px;
-}
-
-@media (max-width: 620px) {
-  .decade-merge-row {
-    grid-template-columns: 1fr 90px;
-  }
-  .decade-merge-row > label:last-child {
-    grid-column: 1 / -1;
+  .setup-year-solitaire-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -17944,4 +18072,18 @@ dialog.presentation-poster-dialog::backdrop {
 .placement-rank-filters button span {
   margin-left: 6px;
   font-variant-numeric: tabular-nums;
+}
+
+/* The shared ballot editor shows inherited nomination ranks as context. */
+.setup-year-source-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 4px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.setup-year-source-rank {
+  color: var(--muted);
+  white-space: nowrap;
 }

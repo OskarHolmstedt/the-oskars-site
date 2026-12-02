@@ -29,7 +29,7 @@
         ready.client
           .from("films")
           .select(
-            "id, tmdb_id, tmdb_tv_ref, tmdb_field_outcomes, owner_decided_fields, tmdb_verification:tmdb_metadata_verification->header, genre, type, adaptation_source, letterboxd_url, title, swedish_title, year, poster_url, country, primary_country, runtime_minutes, tmdb_verified_at, medium, screenplay_type, original_language, credits(person_id, role, billing_order, character_name, uncredited, people(id, name, tmdb_id))",
+            "id, tmdb_id, tmdb_tv_ref, tmdb_field_outcomes, owner_decided_fields, ...film_metadata_verifications(tmdb_verification:header), genre, type, adaptation_source, letterboxd_url, title, swedish_title, year, poster_url, country, primary_country, runtime_minutes, tmdb_verified_at, medium, screenplay_type, original_language, credits(person_id, role, billing_order, character_name, uncredited, people(id, name, tmdb_id))",
             withCount ? { count: "exact" } : undefined,
           ),
       window.supabaseWorkspaceContext.SUPABASE_FETCH_PAGE_SIZE,
@@ -44,7 +44,7 @@
     let { data, error } = await ready.client
       .from("films")
       .select(
-        "id, tmdb_id, tmdb_tv_ref, tmdb_field_outcomes, owner_decided_fields, tmdb_verification:tmdb_metadata_verification->header, genre, type, adaptation_source, letterboxd_url, title, swedish_title, year, poster_url, country, primary_country, runtime_minutes, tmdb_verified_at, medium, screenplay_type, original_language, credits(person_id, role, billing_order, character_name, uncredited, people(id, name, tmdb_id))",
+        "id, tmdb_id, tmdb_tv_ref, tmdb_field_outcomes, owner_decided_fields, ...film_metadata_verifications(tmdb_verification:header), genre, type, adaptation_source, letterboxd_url, title, swedish_title, year, poster_url, country, primary_country, runtime_minutes, tmdb_verified_at, medium, screenplay_type, original_language, credits(person_id, role, billing_order, character_name, uncredited, people(id, name, tmdb_id))",
       )
       .eq("id", filmId)
       .single();

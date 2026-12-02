@@ -28,6 +28,52 @@
     }
   }
 
+  // A profile's rankings in one RPC call, as public_rankings rows. Paging the
+  // view instead re-evaluates every ranking per page; it remains the fallback
+  // when the RPC fails or is not deployed yet.
+  async function fetchPublicRankings(client, slug) {
+    try {
+      let { data, error } = await client.rpc("read_ranking_projection", {
+        p_public_slug: slug,
+      });
+      if (!error && Array.isArray(data))
+        return data.flatMap((ranking) =>
+          (ranking.ranking_entries || []).map((entry) => ({
+            public_slug: slug,
+            scope_type: ranking.scope_type,
+            scope: ranking.scope,
+            film_id: entry.film_id,
+            position: entry.position,
+            rank_confirmed: entry.rank_confirmed,
+            suppress_all_time_rank: entry.suppress_all_time_rank,
+            tie_group_id: entry.tie_group_id,
+            tie_group_title: entry.tie_group_title,
+          })),
+        );
+      if (error)
+        console.warn?.(
+          "read_ranking_projection failed, falling back to paged public rankings",
+          error,
+        );
+    } catch (e) {
+      console.warn?.(
+        "read_ranking_projection exception, falling back to paged public rankings",
+        e,
+      );
+    }
+    return fetchAllPages((from, to) =>
+      client
+        .from("public_rankings")
+        .select("*")
+        .eq("public_slug", slug)
+        .order("scope_type")
+        .order("scope")
+        .order("position")
+        .order("film_id")
+        .range(from, to),
+    );
+  }
+
   function chunks(values) {
     let result = [];
     for (let index = 0; index < values.length; index += FILTER_CHUNK_SIZE)
@@ -62,17 +108,7 @@
             .order("film_id")
             .range(from, to),
         ),
-        fetchAllPages((from, to) =>
-          client
-            .from("public_rankings")
-            .select("*")
-            .eq("public_slug", slug)
-            .order("scope_type")
-            .order("scope")
-            .order("position")
-            .order("film_id")
-            .range(from, to),
-        ),
+        fetchPublicRankings(client, slug),
         fetchAllPages((from, to) =>
           client
             .from("public_personal_awards")

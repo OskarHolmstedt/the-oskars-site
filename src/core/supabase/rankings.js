@@ -179,6 +179,15 @@
     let ready = await window.ensureSupabaseClient();
     if (!ready) throw new Error("Supabase not configured.");
     let isCurrent = window.supabaseWorkspaceContext.beginWorkspaceMutation();
+    let projected = await window.supabaseWorkspaceContext.readProjectionRpc(
+      ready.client,
+      "read_ranking_projection",
+      { p_include_films: true },
+    );
+    if (projected) {
+      window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
+      return projected;
+    }
     let fetch = window.supabaseWorkspaceContext.fetchAllSupabaseRows;
     let [rankings, entries] = await Promise.all([
       fetch((withCount) =>

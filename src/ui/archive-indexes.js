@@ -99,7 +99,7 @@
     return decades;
   };
 
-  /** Renders the exact year/decade/century navigation matrix. @param {{compact?: boolean, years?: string[], decades?: string[], allTimeUrl?: string, centuryUrl?: (century: string) => string, decadeUrl?: (decade: string) => string, yearUrl?: (year: string) => string, yearClass?: (year: string) => string, yearAttrs?: (year: string) => string, yearContent?: (year: string) => string, classes?: string}} [options] Presentation options. @returns {string} Matrix HTML. */
+  /** Renders the exact year/decade/century navigation matrix. @param {{compact?: boolean, years?: string[], decades?: string[], allTimeUrl?: string, allTimeClass?: () => string, allTimeAttrs?: () => string, allTimeContent?: (label: string) => string, centuryUrl?: (century: string) => string, centuryClass?: (century: string) => string, centuryAttrs?: (century: string) => string, centuryContent?: (century: string) => string, decadeUrl?: (decade: string) => string, decadeClass?: (decade: string) => string, decadeAttrs?: (decade: string) => string, decadeContent?: (decade: string) => string, yearUrl?: (year: string) => string, yearClass?: (year: string) => string, yearAttrs?: (year: string) => string, yearContent?: (year: string) => string, classes?: string}} [options] Presentation options. @returns {string} Matrix HTML. */
   window.renderPeriodIndexMatrix = function (options = {}) {
     let escape = escapeHtml;
     let years = options.years || window.periodIndexYears();
@@ -116,20 +116,50 @@
         let allTimeUrl =
           options.allTimeUrl || window.periodPageUrl("alltime", "alltime");
         let allTimeCell =
-          previousCentury === ""
-            ? `<th class="period-alltime-cell" scope="rowgroup"><a href="${escape(allTimeUrl)}">${escape(ui("All-time"))}</a></th>`
-            : '<td class="period-alltime-gap" aria-hidden="true"></td>';
+          '<td class="period-alltime-gap" aria-hidden="true"></td>';
+        if (previousCentury === "") {
+          let allTimeLabel = ui("All-time");
+          let allTimeClass = options.allTimeClass
+            ? ` class="${escape(options.allTimeClass())}"`
+            : "";
+          let allTimeAttrs = options.allTimeAttrs
+            ? ` ${options.allTimeAttrs()}`
+            : "";
+          let allTimeContent = options.allTimeContent
+            ? options.allTimeContent(allTimeLabel)
+            : escape(allTimeLabel);
+          allTimeCell = `<th class="period-alltime-cell" scope="rowgroup"><a href="${escape(allTimeUrl)}"${allTimeClass}${allTimeAttrs}>${allTimeContent}</a></th>`;
+        }
         let centuryUrl = options.centuryUrl
           ? options.centuryUrl(century)
           : window.periodPageUrl("century", century);
         let centuryCell =
-          century !== previousCentury
-            ? `<th class="period-century-cell" scope="rowgroup"><a href="${escape(centuryUrl)}">${escape(century)}</a></th>`
-            : '<td class="period-century-gap" aria-hidden="true"></td>';
+          '<td class="period-century-gap" aria-hidden="true"></td>';
+        if (century !== previousCentury) {
+          let centuryClass = options.centuryClass
+            ? ` class="${escape(options.centuryClass(century))}"`
+            : "";
+          let centuryAttrs = options.centuryAttrs
+            ? ` ${options.centuryAttrs(century)}`
+            : "";
+          let centuryContent = options.centuryContent
+            ? options.centuryContent(century)
+            : escape(century);
+          centuryCell = `<th class="period-century-cell" scope="rowgroup"><a href="${escape(centuryUrl)}"${centuryClass}${centuryAttrs}>${centuryContent}</a></th>`;
+        }
         previousCentury = century;
         let decadeUrl = options.decadeUrl
           ? options.decadeUrl(decade)
           : window.periodPageUrl("decade", decade);
+        let decadeClass = options.decadeClass
+          ? ` class="${escape(options.decadeClass(decade))}"`
+          : "";
+        let decadeAttrs = options.decadeAttrs
+          ? ` ${options.decadeAttrs(decade)}`
+          : "";
+        let decadeContent = options.decadeContent
+          ? options.decadeContent(decade)
+          : escape(decade);
         let yearCells = Array.from({ length: 10 }, (_, digit) => {
           let year = String(start + digit);
           let href = options.yearUrl
@@ -146,7 +176,7 @@
             : escape(year);
           return `<td><a href="${escape(href)}"${cellClass}${cellAttrs}>${content}</a></td>`;
         }).join("");
-        return `<tr>${allTimeCell}${centuryCell}<th scope="row"><a href="${escape(decadeUrl)}">${escape(decade)}</a></th>${yearCells}</tr>`;
+        return `<tr>${allTimeCell}${centuryCell}<th scope="row"><a href="${escape(decadeUrl)}"${decadeClass}${decadeAttrs}>${decadeContent}</a></th>${yearCells}</tr>`;
       })
       .join("");
     let classes = [

@@ -62,6 +62,15 @@
     );
   }
 
+  function periodMergeSourceCategories() {
+    let categories = {
+      decade: window.decadeAnnualCategories,
+      century: window.centuryDecadeCategories,
+      alltime: window.allTimeCenturyCategories,
+    }[type];
+    return categories?.(key) || [];
+  }
+
   function rankForFilm(film) {
     return type === "year"
       ? film.yearRank
@@ -198,9 +207,9 @@
       }),
       { rankTieBreak: false, yearFallback: false },
     );
-    hasNominees = allFilms.some((film) =>
-      (film.awards || []).some(awardInPeriod),
-    );
+    hasNominees =
+      allFilms.some((film) => (film.awards || []).some(awardInPeriod)) ||
+      periodMergeSourceCategories().length > 0;
     canEditBracket =
       hasNominees &&
       (type === "year" || type === "decade" || type === "century");
@@ -636,8 +645,6 @@
   let draggedAwardData = null;
   let draggedRankingData = null;
   let bulkTierControl = null;
-  let decadeMergeOpen = false;
-  let decadeMergeCategory = "";
   let filmMinRuntimeRenderTimer = null;
   let filmMaxRuntimeRenderTimer = null;
   let sharedSearchRenderTimer = null;
@@ -1328,193 +1335,6 @@
     return `<div class="period-edit-controls"><button type="button" class="sort-order-button" data-period-edit-toggle>${periodEscape(ui(editMode ? "Finish editing" : "Edit bracket"))}</button>${editMode ? `<span>${periodEscape(ui("Move by dragging or choosing an exact destination; delete with ×."))}</span>` : ""}</div>`;
   }
 
-  // "decade-merge" is the historical name (issue #126, annual-to-decade
-  // only); issue #140 generalized the same dialog/data-attributes to also
-  // progress decade brackets to century and century brackets to all-time,
-  // dispatched by page type through this one config rather than duplicating
-  // the dialog for each level. UI text stays as literal ui-call arguments in
-  // the helpers below (not config properties) so the i18n completeness
-  // check can still find every string statically.
-  let periodMergeConfig = {
-    decade: {
-      periodType: "decades",
-      categories: () => window.decadeAnnualCategories?.(key) || [],
-      collect: (category) =>
-        window.collectDecadeCategoryCandidates?.(key, category) || [],
-      plan: (assignments, category) =>
-        window.planDecadeCategoryMerge({
-          decadeKey: key,
-          category,
-          assignments,
-        }),
-      label: () => ui("Merge annual category"),
-      openHint: () => ui("Build one decade category from its annual nominees."),
-      dialogHint: () =>
-        ui("Assign explicit decade placements. Blank placements are excluded."),
-      replaceText: (count) =>
-        ui(
-          "This replaces {count} existing decade nomination(s) in this category.",
-          { count },
-        ),
-      createText: () => ui("This creates the decade category."),
-      sourceChoosePlaceholder: () => ui("Choose year"),
-    },
-    century: {
-      periodType: "centuries",
-      categories: () => window.centuryDecadeCategories?.(key) || [],
-      collect: (category) =>
-        window.collectCenturyDecadeCandidates?.(key, category) || [],
-      plan: (assignments, category) =>
-        window.planCenturyDecadeMerge({
-          centuryKey: key,
-          category,
-          assignments,
-        }),
-      label: () => ui("Merge decade category"),
-      openHint: () =>
-        ui("Build one century category from its decade nominees."),
-      dialogHint: () =>
-        ui(
-          "Assign explicit century placements. Blank placements are excluded.",
-        ),
-      replaceText: (count) =>
-        ui(
-          "This replaces {count} existing century nomination(s) in this category.",
-          { count },
-        ),
-      createText: () => ui("This creates the century category."),
-      sourceChoosePlaceholder: () => ui("Choose decade"),
-    },
-    alltime: {
-      periodType: "allTime",
-      categories: () => window.allTimeCenturyCategories?.() || [],
-      collect: (category) =>
-        window.collectAllTimeCenturyCandidates?.(category) || [],
-      plan: (assignments, category) =>
-        window.planAllTimeCenturyMerge({ category, assignments }),
-      label: () => ui("Merge century category"),
-      openHint: () =>
-        ui("Build the all-time category from its century nominees."),
-      dialogHint: () =>
-        ui(
-          "Assign explicit all-time placements. Blank placements are excluded.",
-        ),
-      replaceText: (count) =>
-        ui(
-          "This replaces {count} existing all-time nomination(s) in this category.",
-          { count },
-        ),
-      createText: () => ui("This creates the all-time category."),
-      sourceChoosePlaceholder: () => ui("Choose century"),
-    },
-  }[type];
-
-  function periodMergeLabel() {
-    return periodMergeConfig?.label?.() || ui("Merge annual category");
-  }
-
-  function periodMergeOpenHint() {
-    return (
-      periodMergeConfig?.openHint?.() ||
-      ui("Build one decade category from its annual nominees.")
-    );
-  }
-
-  function periodMergeDialogHint() {
-    return (
-      periodMergeConfig?.dialogHint?.() ||
-      ui("Assign explicit decade placements. Blank placements are excluded.")
-    );
-  }
-
-  function periodMergeReplaceText(count) {
-    return (
-      periodMergeConfig?.replaceText?.(count) ||
-      ui(
-        "This replaces {count} existing decade nomination(s) in this category.",
-        { count },
-      )
-    );
-  }
-
-  function periodMergeCreateText() {
-    return (
-      periodMergeConfig?.createText?.() ||
-      ui("This creates the decade category.")
-    );
-  }
-
-  function periodMergeSourceChoosePlaceholder() {
-    return periodMergeConfig?.sourceChoosePlaceholder?.() || ui("Choose year");
-  }
-
-  function decadeMergeCategories() {
-    return periodMergeConfig ? periodMergeConfig.categories() : [];
-  }
-
-  function decadeMergeControls() {
-    if (
-      (viewMode !== "films" && viewMode !== "awards") ||
-      !periodMergeConfig ||
-      !decadeMergeCategories().length
-    )
-      return "";
-    return `<div class="period-edit-controls"><button type="button" class="sort-order-button" data-decade-merge-open>${periodEscape(periodMergeLabel())}</button><span>${periodEscape(periodMergeOpenHint())}</span></div>`;
-  }
-
-  function decadeMergeDialog() {
-    if (!decadeMergeOpen || !periodMergeConfig) return "";
-    let categories = decadeMergeCategories();
-    if (!categories.length) {
-      decadeMergeOpen = false;
-      return "";
-    }
-    if (!categories.includes(decadeMergeCategory))
-      decadeMergeCategory = categories[0];
-    let candidates = periodMergeConfig.collect(decadeMergeCategory);
-    let capacities = window.bracketCapacities(periodMergeConfig.periodType);
-    let capacity =
-      decadeMergeCategory === "Best Picture"
-        ? capacities.picture
-        : capacities.category;
-    let groups = new Map();
-    candidates.forEach((candidate, index) => {
-      let rows = groups.get(candidate.primaryYear) || [];
-      rows.push({ candidate, index });
-      groups.set(candidate.primaryYear, rows);
-    });
-    let categoryOptions = categories
-      .map(
-        (category) =>
-          `<option value="${periodEscape(category)}" ${category === decadeMergeCategory ? "selected" : ""}>${periodEscape(category)}</option>`,
-      )
-      .join("");
-    let groupHtml = [...groups.entries()]
-      .map(
-        ([year, rows]) =>
-          `<section class="decade-merge-group"><h3>${periodEscape(year)}</h3>${rows
-            .map(({ candidate, index }) => {
-              let provenance = candidate.sources
-                .map((source) => `${source.year} #${source.placement}`)
-                .join(" · ");
-              let sourceControl =
-                candidate.sources.length > 1
-                  ? `<label>${periodEscape(ui("Credit source"))}<select data-decade-merge-source-year><option value="">${periodEscape(periodMergeSourceChoosePlaceholder())}</option>${candidate.sources.map((source) => `<option value="${periodEscape(source.year)}">${periodEscape(`${source.year} #${source.placement}`)}</option>`).join("")}</select></label>`
-                  : `<input type="hidden" data-decade-merge-source-year value="${periodEscape(candidate.sources[0].year)}">`;
-              return `<div class="decade-merge-row" data-decade-merge-candidate="${index}"><div><strong>${periodEscape(candidate.title)}</strong>${candidate.year ? ` <span>(${periodEscape(candidate.year)})</span>` : ""}<small>${periodEscape(provenance)}</small></div><label>${periodEscape(ui("Placement"))}<input type="number" min="1" max="${capacity}" inputmode="numeric" data-decade-merge-placement></label>${sourceControl}</div>`;
-            })
-            .join("")}</section>`,
-      )
-      .join("");
-    let currentCount = allFilms
-      .flatMap((film) => film.awards || [])
-      .filter(
-        (award) =>
-          awardInPeriod(award) && award.category === decadeMergeCategory,
-      ).length;
-    return `<dialog class="decade-merge-dialog" data-decade-merge-dialog><form data-decade-merge-form><h2>${periodEscape(periodMergeLabel())}</h2><p>${periodEscape(periodMergeDialogHint())}</p><label class="decade-merge-category">${periodEscape(ui("Category"))}<select data-decade-merge-category>${categoryOptions}</select></label><p class="decade-merge-warning">${periodEscape(currentCount ? periodMergeReplaceText(currentCount) : periodMergeCreateText())}</p><div class="decade-merge-groups">${groupHtml}</div><div class="dialog-actions"><button type="button" data-decade-merge-cancel>${periodEscape(ui("Cancel"))}</button><button type="submit">${periodEscape(ui("Preview merge"))}</button></div></form></dialog>`;
-  }
-
   function rankingEditControls() {
     if (viewMode !== "films" || !canEdit) return "";
     let mergeUrl =
@@ -1922,10 +1742,15 @@
         : viewMode === "shared"
           ? `<span><b>${films.length}</b> ${periodEscape(ui("Other films"))}</span><span>${periodEscape(ui("Not watched or watchlisted"))}</span>`
           : `<span><b>${viewMode === "watchlist" ? watchlistFilteredCount : films.length}</b> ${periodEscape(viewMode === "watchlist" ? "Watchlist" : viewMode === "rewatch" ? ui("Rewatchlist") : viewMode === "other" ? ui("Shorts, docs & TV") : ui("Films"))}</span>${viewMode === "other" ? "" : `<span><b>${awards.length}</b> ${periodEscape(ui("Nominations"))}</span>`}${viewMode === "awards" ? officialAgreementSummaryHtml : ""}${viewMode === "films" ? window.renderRatingStatisticsItems(periodRatingStatistics, { escape: periodEscape, ui }) : viewMode === "other" ? window.renderRatingStatisticsItems(otherRatingStatistics, { escape: periodEscape, ui }) : ""}`;
+    let builderActionHtml =
+      canEdit && (viewMode === "films" || viewMode === "awards")
+        ? `<a class="button-link" data-period-award-build href="${periodEscape(window.awardsPageUrl(type, key))}">${periodEscape(ui(allFilms.some((film) => (film.awards || []).some(awardInPeriod)) ? "Edit ceremony" : "Build ceremony"))}</a>`
+        : "";
     let ceremonyActionHtml =
       hasNominees && (viewMode === "awards" || viewMode === "official")
         ? `<a class="button-link" href="presentation.html?scope=period&amp;id=${periodEscape(encodeURIComponent(`${type}:${key}`))}&amp;section=ceremony">${periodEscape(ui("Run ceremony"))}</a>`
         : "";
+    ceremonyActionHtml = builderActionHtml + ceremonyActionHtml;
     let collectionToolbarHtml = [
       "films",
       "other",
@@ -1970,7 +1795,7 @@
     ${viewModeDescriptionHtml}
     ${watchlistUpNextHtml}
     ${viewMode === "awards" && canEditBracket && canEdit ? `<details class="period-secondary-controls period-maintenance-controls"${editMode ? " open" : ""}><summary>${periodEscape(ui("Edit bracket"))}</summary><div>${periodEditControls()}</div></details>` : ""}
-    ${viewMode === "films" && (decadeMergeControls() || rankingEditControls()) ? `<details class="period-secondary-controls period-maintenance-controls"${rankingEditMode ? " open" : ""}><summary>${periodEscape(ui("Edit period"))}</summary><div>${decadeMergeControls()}${rankingEditControls()}</div></details>` : ""}
+    ${rankingEditControls() && viewMode === "films" ? `<details class="period-secondary-controls period-maintenance-controls"${rankingEditMode ? " open" : ""}><summary>${periodEscape(ui("Edit period"))}</summary><div>${rankingEditControls()}</div></details>` : ""}
     ${viewMode === "watchlist" && watchlistNonEmptyForUi && watchlistEditControls() ? `<details class="period-secondary-controls period-maintenance-controls"${tierEditMode || watchlistOrderEditMode ? " open" : ""}><summary>${periodEscape(ui("Edit watchlist"))}</summary><div>${watchlistEditControls()}</div></details>` : ""}
     ${collectionToolbarHtml}
     ${
@@ -2008,12 +1833,7 @@
                   ? `${window.renderAddWatchlistForm({ escape: periodEscape, ui, open: !watchlistNonEmptyForUi })}${window.watchlistSubPeriodControls(watchlistFilters, { escape: periodEscape, ui, subPeriodCounts: watchlistCompactActive ? compactWatchlistModel?.subPeriodCounts : undefined })}${window.renderWatchlistTierFilter(watchlistFilters, { escape: periodEscape, ui, tierCounts: watchlistCompactActive ? compactWatchlistModel?.tierCounts : undefined })}${window.watchlistFilterControls(watchlistFilters, { filteredCount: watchlistFilteredCount, projectSourceId: watchlistFilterProjectSourceId, bulkTierValue: bulkTierControl?.value(), queueVisible: watchlistQueueVisible, escape: periodEscape, ui })}${watchlistQueueHtml}${pagination}${layout === "grid" ? `<div class="film-grid period-film-grid watchlist-grid">${watchlistCards || watchlistEmptyHtml}</div>` : `<div class="leaderboard-wrap watchlist-list"><table class="leaderboard"><thead><tr><th>${periodEscape(ui("Interest"))}</th><th>${periodEscape(ui("Film"))}</th><th>${periodEscape(ui("Director"))}</th><th>${periodEscape(ui("Tier"))}</th></tr></thead><tbody>${watchlistRows || `<tr><td colspan="4">${watchlistEmptyHtml}</td></tr>`}</tbody></table></div>`}${pagination}`
                   : `<div class="period-award-view">${categorySections}</div>`
     }
-    ${decadeMergeDialog()}`;
-    let mergeDialog = container.querySelector("[data-decade-merge-dialog]");
-    if (mergeDialog && !mergeDialog.open) {
-      if (mergeDialog.showModal) mergeDialog.showModal();
-      else mergeDialog.setAttribute("open", "");
-    }
+    `;
     window.enhanceCollapsibles?.(container);
     window.syncWinnerPosterHeights?.(container);
     window.enhanceTierSetters?.(container);
@@ -2267,12 +2087,6 @@
     }
   });
   container.addEventListener("change", (event) => {
-    let mergeCategory = event.target.closest("[data-decade-merge-category]");
-    if (mergeCategory) {
-      decadeMergeCategory = mergeCategory.value;
-      render();
-      return;
-    }
     let destinationSelect = event.target.closest(
       "[data-nomination-destination]",
     );
@@ -2476,17 +2290,6 @@
       render();
       return;
     }
-    if (event.target.closest("[data-decade-merge-open]")) {
-      decadeMergeOpen = true;
-      decadeMergeCategory ||= decadeMergeCategories()[0] || "";
-      render();
-      return;
-    }
-    if (event.target.closest("[data-decade-merge-cancel]")) {
-      decadeMergeOpen = false;
-      render();
-      return;
-    }
     let deleteButton = event.target.closest("[data-delete-nomination]");
     if (deleteButton && editMode) {
       let card = deleteButton.closest(".nominee-card");
@@ -2577,35 +2380,6 @@
     let card = event.target.closest("[data-open-film-id]");
     if (!card || event.target.closest("a,button,input,label")) return;
     window.location.href = window.filmPageUrl(card.dataset.openFilmId);
-  });
-  container.addEventListener("submit", (event) => {
-    let form = event.target.closest("[data-decade-merge-form]");
-    if (!form || !periodMergeConfig) return;
-    event.preventDefault();
-    let candidates = periodMergeConfig.collect(decadeMergeCategory);
-    let assignments = [
-      ...form.querySelectorAll("[data-decade-merge-candidate]"),
-    ]
-      .map((row) => {
-        let placement = row
-          .querySelector("[data-decade-merge-placement]")
-          ?.value.trim();
-        if (!placement) return null;
-        let candidate = candidates[Number(row.dataset.decadeMergeCandidate)];
-        return {
-          filmId: candidate?.filmId || "",
-          placement: Number(placement),
-          sourceYear:
-            row.querySelector("[data-decade-merge-source-year]")?.value || "",
-        };
-      })
-      .filter(Boolean);
-    let plan = periodMergeConfig.plan(assignments, decadeMergeCategory);
-    commitNominationPlan(plan, {
-      beforeRender: () => {
-        decadeMergeOpen = false;
-      },
-    });
   });
   container.addEventListener("dragstart", (event) => {
     let card = editMode

@@ -247,6 +247,24 @@
   /** Fetches all pages of a Supabase query using its exact count. @param {(withCount: boolean) => any} buildQuery Builds a fresh query, requesting count when true. @param {number} [pageSize] Maximum rows per page. @param {number} [maxConcurrency] Maximum pages in flight at once. @returns {Promise<Object[]>} All selected rows. */
   window.fetchAllSupabaseRows = fetchAllSupabaseRows;
 
+  // Returns a projection RPC's rows, or null after a warning when the call
+  // fails (including before its migration is deployed) so the caller can use
+  // its paged reads instead.
+  async function readProjectionRpc(client, name, args) {
+    try {
+      let { data, error } = await client.rpc(name, args);
+      if (!error && Array.isArray(data)) return data;
+      if (error)
+        console.warn?.(
+          `${name} failed, falling back to paged hydration`,
+          error,
+        );
+    } catch (e) {
+      console.warn?.(`${name} exception, falling back to paged hydration`, e);
+    }
+    return null;
+  }
+
   // A watched/watchlist row's own columns as every hydration read selects
   // them; the film embed is added per query.
   const HYDRATION_WATCHED_FIELDS =
@@ -376,22 +394,11 @@
           .order("id"),
       ),
     watchlist: async (client) => {
-      try {
-        let { data, error } = await client.rpc(
-          "read_full_watchlist_projection",
-        );
-        if (!error && Array.isArray(data)) return data;
-        if (error)
-          console.warn?.(
-            "read_full_watchlist_projection failed, falling back to paged hydration",
-            error,
-          );
-      } catch (e) {
-        console.warn?.(
-          "read_full_watchlist_projection exception, falling back to paged hydration",
-          e,
-        );
-      }
+      let projected = await readProjectionRpc(
+        client,
+        "read_full_watchlist_projection",
+      );
+      if (projected) return projected;
       return fetchAllSupabaseRows((withCount) =>
         client
           .from("watchlist")
@@ -406,7 +413,14 @@
     franchiseWatchlist: (client) =>
       loadWatchlistWithEmbed(client, "film_franchises("),
     taggedWatchlist: (client) => loadWatchlistWithEmbed(client, "film_tags("),
+    // One call returns every ranking with its entries; paging the
+    // ranking_entries view instead re-evaluates it for every page.
     rankings: async (client) => {
+      let projected = await readProjectionRpc(
+        client,
+        "read_ranking_projection",
+      );
+      if (projected) return projected;
       let [rankings, rankingEntries] = await Promise.all([
         supabaseResultData(
           client.from("rankings").select("id, scope, scope_type").order("id"),
@@ -439,7 +453,7 @@
         client
           .from("personal_awards")
           .select(
-            "id, scope, scope_type, personal_nominations(id, category, placement, film_id, detail, personal_nomination_recipients(recipient_name, person_id))",
+            "id, scope, scope_type, category_reviews, personal_nominations(id, category, placement, film_id, detail, personal_nomination_recipients(recipient_name, person_id))",
           )
           .order("placement", { foreignTable: "personal_nominations" })
           .order("id"),
@@ -456,20 +470,11 @@
           ),
       ),
     catalogFilms: async (client) => {
-      try {
-        let { data, error } = await client.rpc("read_catalog_film_summaries");
-        if (!error && Array.isArray(data)) return data;
-        if (error)
-          console.warn?.(
-            "read_catalog_film_summaries failed, falling back to paged hydration",
-            error,
-          );
-      } catch (e) {
-        console.warn?.(
-          "read_catalog_film_summaries exception, falling back to paged hydration",
-          e,
-        );
-      }
+      let projected = await readProjectionRpc(
+        client,
+        "read_catalog_film_summaries",
+      );
+      if (projected) return projected;
       return fetchAllSupabaseRows((withCount) =>
         client
           .from("films")
@@ -511,6 +516,29 @@
           .eq("id", userId)
           .maybeSingle(),
       ),
+  };
+
+  /** Checks whether the signed-in account has any archive records without hydrating films or opinion entries. @returns {Promise<boolean>} Whether watched, watchlist, ranking, or award records exist. */
+  window.loadSupabaseArchivePresence = async function () {
+    let ready = await window.ensureSupabaseClient();
+    if (!ready) throw new Error("Supabase not configured.");
+    let auth = await window.resolveSupabaseAuthState();
+    if (auth.status !== "signed-in") throw new Error("Sign in first.");
+    let isCurrent = beginWorkspaceMutation();
+    if (auth.user.id !== window.getSupabaseCurrentUser?.()?.id)
+      throw new Error("Account changed while loading — reload first.");
+    for (let table of ["watched", "watchlist", "rankings", "personal_awards"]) {
+      let rows = await supabaseResultData(
+        ready.client
+          .from(table)
+          .select("id")
+          .eq("user_id", auth.user.id)
+          .limit(1),
+      );
+      assertCurrentWorkspaceMutation(isCurrent);
+      if (rows?.length) return true;
+    }
+    return false;
   };
 
   /**
@@ -603,6 +631,9 @@
     },
     get fetchAllSupabaseRows() {
       return fetchAllSupabaseRows;
+    },
+    get readProjectionRpc() {
+      return readProjectionRpc;
     },
     get HYDRATION_WATCHED_FIELDS() {
       return HYDRATION_WATCHED_FIELDS;

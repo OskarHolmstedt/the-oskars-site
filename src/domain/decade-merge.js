@@ -28,6 +28,30 @@
     return Number(String(key || "").replace(/s$/, "")) || 0;
   }
 
+  // Hydration stores every award on the film in its release-year bucket.
+  // Imported period projections can also contain copies of that nomination.
+  function periodAwardEntries(periodType, keys) {
+    let entries = new Map();
+    Object.entries(window.state.years || {}).forEach(([storageKey, period]) => {
+      (period.films || []).forEach((film) => {
+        (film.awards || []).forEach((award) => {
+          let year = String(award.year || "");
+          if (
+            (keys && !keys.includes(year)) ||
+            window.getAwardPeriodType(
+              award,
+              storageKey === year ? period.periodType : undefined,
+            ) !== periodType
+          )
+            return;
+          let identity = `${candidateKey(film)}\n${JSON.stringify(award)}`;
+          if (!entries.has(identity)) entries.set(identity, { film, award });
+        });
+      });
+    });
+    return [...entries.values()];
+  }
+
   function decadeYears(decadeKey) {
     let match = String(decadeKey || "").match(/^(\d{4})s$/);
     if (!match) return [];
@@ -35,14 +59,6 @@
     return Array.from({ length: 10 }, (_, index) => String(first + index));
   }
 
-  // A decade key and a century key are byte-identical whenever the decade
-  // starts a century (getDecadeKey(1900) === getCenturyKey(1900) === "1900s"),
-  // since state.years is one flat map keyed by that string, that slot can
-  // only ever hold one record. The periodType check in collectPeriodMerge­
-  // Candidates/periodMergeCategories below already excludes it correctly
-  // when it holds the century itself rather than a decade - that century's
-  // first decade simply contributes no candidates, same as any other
-  // unpopulated child period.
   function centuryDecadeKeys(centuryKey) {
     let match = /^(\d+)00s$/.exec(String(centuryKey || ""));
     if (!match) return [];
@@ -53,11 +69,13 @@
   }
 
   function allTimeCenturyKeys() {
-    return Object.keys(window.state.years || {})
-      .filter((key) => window.state.years[key]?.periodType === "centuries")
-      .sort(
-        (left, right) => periodKeySortValue(left) - periodKeySortValue(right),
-      );
+    return [
+      ...new Set(
+        periodAwardEntries("centuries").map(({ award }) => String(award.year)),
+      ),
+    ].sort(
+      (left, right) => periodKeySortValue(left) - periodKeySortValue(right),
+    );
   }
 
   let MERGE_LEVELS = {
@@ -98,20 +116,11 @@
 
   function periodMergeCategories(level, destKey) {
     let found = new Set();
-    level.childKeys(destKey).forEach((childKey) => {
-      let period = window.state.years?.[childKey];
-      if (!period?.films?.length || period.periodType !== level.childPeriodType)
-        return;
-      period.films.forEach((film) =>
-        (film.awards || []).forEach((award) => {
-          if (
-            award.category &&
-            periodAward(award, childKey, award.category, level.childPeriodType)
-          )
-            found.add(award.category);
-        }),
-      );
-    });
+    periodAwardEntries(level.childPeriodType, level.childKeys(destKey)).forEach(
+      ({ award }) => {
+        if (award.category) found.add(award.category);
+      },
+    );
     let ordered = window.getOrderedCategories?.() || [];
     return [
       ...ordered.filter((category) => found.has(category)),
@@ -121,35 +130,29 @@
 
   function collectPeriodMergeCandidates(level, destKey, category) {
     let byIdentity = new Map();
-    level.childKeys(destKey).forEach((childKey) => {
-      let period = window.state.years?.[childKey];
-      if (!period?.films?.length || period.periodType !== level.childPeriodType)
-        return;
-      period.films.forEach((film) => {
-        (film.awards || []).forEach((award) => {
-          if (!periodAward(award, childKey, category, level.childPeriodType))
-            return;
-          let identity = candidateKey(film);
-          let candidate = byIdentity.get(identity);
-          if (!candidate) {
-            candidate = {
-              filmId: film.id || identity,
-              identity,
-              title: film.title || "Untitled",
-              year: film.year || "",
-              film: window.cloneRecord(film),
-              sources: [],
-            };
-            byIdentity.set(identity, candidate);
-          }
-          candidate.sources.push({
-            year: childKey,
-            placement: Number(award.placement),
-            award: window.cloneRecord(award),
-          });
+    periodAwardEntries(level.childPeriodType, level.childKeys(destKey)).forEach(
+      ({ film, award }) => {
+        if (award.category !== category) return;
+        let identity = candidateKey(film);
+        let candidate = byIdentity.get(identity);
+        if (!candidate) {
+          candidate = {
+            filmId: film.id || identity,
+            identity,
+            title: film.title || "Untitled",
+            year: film.year || "",
+            film: window.cloneRecord(film),
+            sources: [],
+          };
+          byIdentity.set(identity, candidate);
+        }
+        candidate.sources.push({
+          year: String(award.year),
+          placement: Number(award.placement),
+          award: window.cloneRecord(award),
         });
-      });
-    });
+      },
+    );
     return [...byIdentity.values()]
       .map((candidate) => {
         candidate.sources.sort(
@@ -315,6 +318,26 @@
       : { films: [], periodType: level.periodType };
     target.periodType = level.periodType;
     target.films ||= [];
+    periodAwardEntries(level.periodType, [destKey]).forEach(
+      ({ film, award }) => {
+        let targetFilm = target.films.find(
+          (item) => candidateKey(item) === candidateKey(film),
+        );
+        if (!targetFilm) {
+          targetFilm = window.cloneRecord(film);
+          targetFilm.awards = [];
+          targetFilm.rank = film[level.rankField] ?? null;
+          target.films.push(targetFilm);
+        }
+        targetFilm.awards ||= [];
+        if (
+          !targetFilm.awards.some(
+            (item) => JSON.stringify(item) === JSON.stringify(award),
+          )
+        )
+          targetFilm.awards.push(window.cloneRecord(award));
+      },
+    );
     let existing = [];
     target.films.forEach((film) => {
       (film.awards || []).forEach((award) => {
@@ -478,7 +501,7 @@
       warnings,
       nextPeriods,
       logChanges,
-      sourceKeys: childKeys.filter((key) => window.state.years?.[key]),
+      sourceKeys: Object.keys(window.state.years || {}),
       editType: level.editType,
       summary: `${destKey} · ${category}`,
       sheetHint: `${destKey} / ${category}`,

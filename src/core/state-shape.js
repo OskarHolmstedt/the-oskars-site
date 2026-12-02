@@ -550,6 +550,49 @@
  */
 
 /**
+ * A source placement shown as reference in an inherited ballot pool.
+ * @typedef {Object} PeriodBallotSource
+ * @property {string} scope Source ceremony key.
+ * @property {string} scopeType Source ceremony type.
+ * @property {number} placement Source placement.
+ */
+
+/**
+ * A film-shaped candidate carrying an exact inherited nomination.
+ * @typedef {Object} PeriodBallotCandidate
+ * @property {string} id Shared film UUID.
+ * @property {string} title Film title.
+ * @property {string} candidateKey Category/film/recipient/detail identity.
+ * @property {string} inheritedCategory Category of the inherited nomination.
+ * @property {Object} inheritedNomination Source nomination and saved credits.
+ * @property {PeriodBallotSource[]} sources Source ranks, independent of destination order.
+ */
+
+/**
+ * One chronological subceremony column for an inherited period nominee pool.
+ * @typedef {Object} PeriodBallotStack
+ * @property {string} scope Source ceremony key.
+ * @property {string} scopeType Source ceremony type.
+ * @property {PeriodBallotCandidate[]} candidates Candidates in source placement order.
+ */
+
+/**
+ * An owner-bound broader ceremony used by the shared annual ballot editor.
+ * @typedef {Object} PeriodBallotSession
+ * @property {string} type URL period type.
+ * @property {string} key Period key.
+ * @property {string} scopeType Stored period type.
+ * @property {string} childType Direct child period type.
+ * @property {string[]|null} childKeys Direct child keys, or every century.
+ * @property {string} label Display label.
+ * @property {string} ownerId Account owning the session.
+ * @property {string|null} personalAwardId Saved award UUID, or null until the first write.
+ * @property {PeriodBallotCandidate[]} candidates Inherited candidate pool.
+ * @property {Object[]} nominations Saved destination nominations.
+ * @property {Record<string, string>} reviews Saved category outcomes.
+ */
+
+/**
  * A durable annual-category outcome in Supabase.
  * @typedef {Object} SupabaseAwardReview
  * @property {number} year

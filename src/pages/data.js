@@ -13,6 +13,7 @@
     );
   });
   let escape = window.pageEscape;
+  let hasArchiveData = null;
   let pendingLetterboxd = null;
   let pendingBackup = null;
   let pendingImdb = null;
@@ -52,7 +53,13 @@
     ].some((records) => records?.length);
   }
 
+  async function ensureArchive() {
+    if (window.ensureFocusedShellData) await window.ensureFocusedShellData();
+    else await window.ensureOskarsData();
+  }
+
   async function backupValue() {
+    await ensureArchive();
     let { client } = await readyClient();
     let [
       awardReviews,
@@ -142,7 +149,8 @@
       "data:renderWorkspace",
     );
     let value = source();
-    let empty = archiveIsEmpty(value);
+    let empty =
+      hasArchiveData === null ? archiveIsEmpty(value) : !hasArchiveData;
     let letterboxdPanel = document.getElementById("letterboxdImport");
     letterboxdPanel?.classList.toggle("data-panel--recommended", empty);
     let importEyebrow = document.getElementById("letterboxdImportEyebrow");
@@ -324,6 +332,19 @@
       }
     }
     for (let award of data.personalAwards || []) {
+      if (
+        award?.category_reviews != null &&
+        (typeof award.category_reviews !== "object" ||
+          Array.isArray(award.category_reviews) ||
+          Object.entries(award.category_reviews).some(
+            ([category, status]) =>
+              !category.trim() || !["complete", "none"].includes(status),
+          ) ||
+          (award.scope_type === "years" &&
+            Object.keys(award.category_reviews).length))
+      )
+        throw new Error(ui("This is not a supported backup."));
+
       if (
         !award ||
         typeof award !== "object" ||
@@ -942,7 +963,12 @@
           stampedFilename("the-oskars-before-delete"),
         );
         for (let category of categories) await category.run(client);
-        await refreshSource();
+        window.invalidateCachedSupabaseHydrationSource?.();
+        window.OSKARS_SUPABASE_HYDRATION_SOURCE = null;
+        window.OSKARS_STATE_HYDRATION_COMPLETE = false;
+        hasArchiveData = await window.loadSupabaseArchivePresence();
+        renderWorkspace();
+        renderDataSources();
         status.textContent = ui("Deleted: {labels}.", {
           labels: categories.map((category) => ui(category.label)).join(", "),
         });
@@ -971,13 +997,14 @@
       window.buildLegacyStateFromSupabaseHydration(refreshed),
     );
     window.rebuildAggregates();
+    hasArchiveData = !archiveIsEmpty(refreshed);
     renderWorkspace();
     renderDataSources();
   }
 
   async function initialize() {
     setupDeleteDataRows();
-    await window.ensureOskarsData();
+    hasArchiveData = await window.loadSupabaseArchivePresence();
     renderWorkspace();
     renderDataSources();
     window
@@ -1194,6 +1221,7 @@
         }
         status.innerHTML = `<span class="data-panel-subtext">${escape(ui("Reading and parsing your export…"))}</span>`;
         try {
+          await ensureArchive();
           pendingLetterboxd = await window.proposeLetterboxdZipImport(file, {
             baseState: window.state,
           });
@@ -1350,6 +1378,7 @@
         }
         status.innerHTML = `<span class="data-panel-subtext">${escape(ui("Reading and parsing your export…"))}</span>`;
         try {
+          await ensureArchive();
           pendingImdbFiles = {};
           for (let file of fileList) {
             pendingImdbFiles[file.name] = await file.text();
@@ -1587,6 +1616,7 @@
           let populate =
             document.getElementById("populateFromArchiveCheckbox")?.checked !==
             false;
+          if (populate) await ensureArchive();
           let created = await window.createGoogleSheetsDocument({
             populateFromArchive: populate,
           });
@@ -1742,6 +1772,7 @@
             }
           }
 
+          await ensureArchive();
           pendingGoogleSpreadsheet = window.proposeGoogleSpreadsheetSync(
             { watchedRows, watchlistRows, awardsRows },
             {

@@ -51,6 +51,10 @@
       let key = type === "alltime" ? "alltime" : String(award.scope);
       let period = scope(type, key);
       period.nominationCount += (award.personal_nominations || []).length;
+      if (type !== "year")
+        period.reviewed = Object.keys(award.category_reviews || {}).filter(
+          (category) => categories.includes(category),
+        ).length;
     }
     let reviewedByYear = new Map();
     let allowed = new Set(categories);
@@ -66,13 +70,8 @@
       .map((period) => ({
         ...period,
         complete:
-          period.type === "year" &&
-          categories.length > 0 &&
-          period.reviewed === categories.length,
-        href:
-          period.type === "year"
-            ? window.yearAwardsPageUrl(period.key)
-            : `${window.periodPageUrl(period.type, period.key)}&view=awards`,
+          categories.length > 0 && period.reviewed === categories.length,
+        href: window.awardsPageUrl(period.type, period.key),
       }))
       .sort(
         (a, b) =>
@@ -83,7 +82,6 @@
       periods,
       continuing: periods.filter(
         (period) =>
-          period.type === "year" &&
           !period.complete &&
           (period.nominationCount > 0 || period.reviewed > 0),
       ),

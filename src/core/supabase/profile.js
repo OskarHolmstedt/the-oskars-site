@@ -286,13 +286,9 @@
     ["ranking_stash_entries", "*", ["id"]],
     ["tags", "*", ["id"]],
     ["film_tags", "*", ["film_id", "tag_id"]],
-    ["rankings", "*, ranking_entries(*)", ["id"]],
-    [
-      "personal_awards",
-      "*, personal_nominations(*, personal_nomination_recipients(*))",
-      ["id"],
-    ],
-    ["collections", "*, collection_items(*)", ["id"]],
+    ["rankings", "*", ["id"]],
+    ["personal_awards", "*", ["id"]],
+    ["collections", "*", ["id"]],
     ["projects", "*", ["id"]],
     [
       "local_ranks",
@@ -319,9 +315,16 @@
     let authState = await window.resolveSupabaseAuthState();
     if (authState.status !== "signed-in") throw new Error("Not signed in.");
     let client = ready.client;
-    let tableRows = await Promise.all(
-      SUPABASE_ACCOUNT_BACKUP_TABLES.map(([table, select, orderColumns]) =>
-        window.supabaseWorkspaceContext.fetchAllSupabaseRows((withCount) => {
+    let context = window.supabaseWorkspaceContext;
+    let isCurrent = context.beginWorkspaceMutation();
+    if (authState.user.id !== window.getSupabaseCurrentUser?.()?.id)
+      throw new Error("Account changed while building backup.");
+    let tables = {};
+    // Read one flat table at a time, with at most two page requests in flight.
+    // Parent pagination cannot bound the size or work of embedded child arrays.
+    for (let [table, select, orderColumns] of SUPABASE_ACCOUNT_BACKUP_TABLES) {
+      tables[table] = await context.fetchAllSupabaseRows(
+        (withCount) => {
           let query = client
             .from(table)
             .select(select, withCount ? { count: "exact" } : undefined);
@@ -337,13 +340,66 @@
           }
           for (let column of orderColumns) query = query.order(column);
           return query;
-        }),
-      ),
+        },
+        500,
+        2,
+      );
+      context.assertCurrentWorkspaceMutation(isCurrent);
+    }
+
+    // Keep the portable v1 shape while paging children independently, even
+    // when one parent has more children than the API's response limit.
+    async function attachChildren(parents, table, parentColumn, orderColumns) {
+      let byId = new Map(parents.map((parent) => [parent.id, parent]));
+      let ids = [...byId.keys()];
+      parents.forEach((parent) => {
+        parent[table] = [];
+      });
+      let children = [];
+      for (let start = 0; start < ids.length; start += 100) {
+        let parentIds = ids.slice(start, start + 100);
+        let rows = await context.fetchAllSupabaseRows(
+          (withCount) => {
+            let query = client
+              .from(table)
+              .select("*", withCount ? { count: "exact" } : undefined)
+              .in(parentColumn, parentIds);
+            for (let column of orderColumns) query = query.order(column);
+            return query;
+          },
+          500,
+          2,
+        );
+        context.assertCurrentWorkspaceMutation(isCurrent);
+        for (let row of rows) byId.get(row[parentColumn])[table].push(row);
+        children.push(...rows);
+      }
+      return children;
+    }
+    await attachChildren(tables.rankings, "ranking_entries", "ranking_id", [
+      "ranking_id",
+      "position",
+      "film_id",
+    ]);
+    let nominations = await attachChildren(
+      tables.personal_awards,
+      "personal_nominations",
+      "personal_award_id",
+      ["personal_award_id", "id"],
     );
-    let tables = {};
-    SUPABASE_ACCOUNT_BACKUP_TABLES.forEach(([table], index) => {
-      tables[table] = tableRows[index];
-    });
+    await attachChildren(
+      nominations,
+      "personal_nomination_recipients",
+      "nomination_id",
+      ["nomination_id", "recipient_name"],
+    );
+    await attachChildren(
+      tables.collections,
+      "collection_items",
+      "collection_id",
+      ["collection_id", "position", "film_id"],
+    );
+    context.assertCurrentWorkspaceMutation(isCurrent);
     return {
       format: "the-oskars-account-backup",
       version: 1,

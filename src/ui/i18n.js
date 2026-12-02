@@ -1313,53 +1313,35 @@
     Other: { sv: "Övrigt" },
     "Technical details": { sv: "Tekniska detaljer" },
     Undo: { sv: "Ångra" },
-    "Assign explicit decade placements. Blank placements are excluded.": {
-      sv: "Tilldela uttryckliga årtiondeplaceringar. Tomma placeringar utesluts.",
+    "Period ballot": { sv: "Periodnomineringar" },
+    "Choose from smaller ceremonies. Source ranks are a reference; your new order is independent.":
+      {
+        sv: "Välj bland mindre ceremonier. Tidigare placeringar visas som referens; den nya ordningen är oberoende.",
+      },
+    "Film #{rank}": { sv: "Film #{rank}" },
+    "Your film rank in {period}": { sv: "Din filmplacering i {period}" },
+    "Ratings and film ranks could not be loaded. Reload to try again.": {
+      sv: "Betyg och filmplaceringar kunde inte laddas. Ladda om för att försöka igen.",
     },
-    "Build one decade category from its annual nominees.": {
-      sv: "Bygg en årtiondekategori från de årliga nomineringarna.",
+    "Not in the current source pool": {
+      sv: "Finns inte i den aktuella kandidatpoolen",
     },
-    "Choose year": { sv: "Välj år" },
-    "Credit source": { sv: "Källa för priskredit" },
-    "Merge annual category": { sv: "Slå ihop årlig kategori" },
+    "No more source nominations in this category.": {
+      sv: "Inga fler nomineringar från mindre ceremonier i den här kategorin.",
+    },
+    "All picked or hidden": { sv: "Alla valda eller dolda" },
+    "No award for this period": { sv: "Inget pris för den här perioden" },
+    "Your {period} ceremony is ready": {
+      sv: "Din ceremoni för {period} är klar",
+    },
+    "Continue to the next period": { sv: "Fortsätt till nästa period" },
+    "Build ceremony": { sv: "Bygg ceremoni" },
+    "Edit ceremony": { sv: "Redigera ceremoni" },
+    "View awards": { sv: "Visa priser" },
+    "The envelope is sealed": { sv: "Kuvertet är förseglat" },
     "Merge annual category?": { sv: "Slå ihop årlig kategori?" },
-    "Preview merge": { sv: "Förhandsgranska sammanslagning" },
-    "This creates the decade category.": {
-      sv: "Detta skapar årtiondekategorin.",
-    },
-    "This replaces {count} existing decade nomination(s) in this category.": {
-      sv: "Detta ersätter {count} befintliga årtiondenominering(ar) i kategorin.",
-    },
-    "Assign explicit century placements. Blank placements are excluded.": {
-      sv: "Tilldela uttryckliga århundradeplaceringar. Tomma placeringar utesluts.",
-    },
-    "Assign explicit all-time placements. Blank placements are excluded.": {
-      sv: "Tilldela uttryckliga all-time-placeringar. Tomma placeringar utesluts.",
-    },
-    "Build one century category from its decade nominees.": {
-      sv: "Bygg en århundradekategori från årtiondenomineringarna.",
-    },
-    "Build the all-time category from its century nominees.": {
-      sv: "Bygg all-time-kategorin från århundradenomineringarna.",
-    },
-    "Choose decade": { sv: "Välj årtionde" },
-    "Choose century": { sv: "Välj århundrade" },
-    "Merge decade category": { sv: "Slå ihop årtiondekategori" },
     "Merge decade category?": { sv: "Slå ihop årtiondekategori?" },
-    "Merge century category": { sv: "Slå ihop århundradekategori" },
     "Merge century category?": { sv: "Slå ihop århundradekategori?" },
-    "This creates the century category.": {
-      sv: "Detta skapar århundradekategorin.",
-    },
-    "This creates the all-time category.": {
-      sv: "Detta skapar all-time-kategorin.",
-    },
-    "This replaces {count} existing century nomination(s) in this category.": {
-      sv: "Detta ersätter {count} befintliga århundradenominering(ar) i kategorin.",
-    },
-    "This replaces {count} existing all-time nomination(s) in this category.": {
-      sv: "Detta ersätter {count} befintliga all-time-nominering(ar) i kategorin.",
-    },
     "A read-only summary of ratings, coverage, and viewing habits. Counts reflect the currently loaded archive.":
       {
         sv: "En skrivskyddad sammanfattning av betyg, täckning och tittarvanor. Antalen speglar det arkiv som är inläst.",

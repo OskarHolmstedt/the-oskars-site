@@ -531,6 +531,7 @@
   ]);
   window.OSKARS_ENTRY_HYDRATION_DOMAINS = entryHydrationDomains;
   let focusedShellEntries = new Set([
+    "data",
     "profile",
     "user",
     "home",
@@ -565,8 +566,10 @@
     // deferring it produced a real, confirmed regression (real-browser
     // verification showed sources like Cannes/Guldbaggen silently missing
     // from the compact view's official-results summary). Person and
-    // category pages show official results for the same reason.
+    // category pages show official results for the same reason. Data keeps
+    // them for its direct post-import archive refresh.
     ...(focusedShellEntries.has(entry) &&
+    entry !== "data" &&
     entry !== "completion" &&
     entry !== "person" &&
     entry !== "category" &&
@@ -574,7 +577,6 @@
       ? []
       : ["src/generated/bundled-official-results.js"]),
     "src/core/state-shape.js",
-    "src/core/performance.js",
     "src/domain/category-order.js",
     "src/domain/period-thresholds.js",
     "src/core/urls.js",
@@ -924,7 +926,9 @@
     ],
     "awards-year": [
       "src/core/state.js",
+      "src/ui/film-rating.js",
       "src/domain/awards.js",
+      "src/domain/supabase-period-ballots.js",
       "src/domain/people/index.js",
       "src/domain/credits.js",
       "src/domain/posters.js",
@@ -1508,7 +1512,11 @@
     );
 
   (async function () {
-    await loadScript("src/core/performance.js");
+    // Timers and diagnostics are optional; a blocked download must not stop
+    // runtime validation, account gating, or the page's required dependencies.
+    await loadScript("src/core/performance.js").catch((error) => {
+      console.warn("Performance diagnostics unavailable", error);
+    });
     await loadScript("src/core/error-recovery.js");
     window.installOskarsErrorRecovery?.();
     await loadScript("src/core/runtime-mode.js");

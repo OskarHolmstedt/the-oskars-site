@@ -143,6 +143,15 @@ window.yearAwardsPageUrl = function (year) {
   return `awards-year.html?year=${encodeURIComponent(String(year || ""))}`;
 };
 
+/** Returns the shared ceremony editor URL for an annual or broader period. @param {string} type Period type. @param {string} key Period key. @returns {string} Editor URL. */
+window.awardsPageUrl = function (type, key) {
+  if (type === "year" || type === "years") return window.yearAwardsPageUrl(key);
+  let urlType =
+    { decades: "decade", centuries: "century", allTime: "alltime" }[type] ||
+    type;
+  return `awards-year.html?type=${encodeURIComponent(urlType)}&key=${encodeURIComponent(key)}`;
+};
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
