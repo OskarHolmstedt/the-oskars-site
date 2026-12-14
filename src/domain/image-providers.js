@@ -652,17 +652,108 @@ window.lookupTmdbTvSeasonSearch = async function (film, fetchFn) {
 };
 
 /**
+ * Finds one episode of a TMDB series catalogued under "<series>: <episode>",
+ * such as "Black Mirror: San Junipero" (Black Mirror S3E4). Only checks
+ * candidate series whose name prefixes the title, and bounds season fetches
+ * by air-date proximity when the film's year is known. Returns a match with
+ * `id` in "TV:<seriesId>/S<season>E<episode>" notation.
+ * @param {FilmRecord} film Film. @param {Function} fetchFn Fetch implementation. @returns {Promise<Object|null>} TMDB result.
+ */
+window.lookupTmdbTvEpisodeSearch = async function (film, fetchFn) {
+  let title = String(film?.title || "").trim();
+  let queries = [title.split(":")[0].trim(), title].filter(
+    (query, index, all) => query && all.indexOf(query) === index,
+  );
+  let targetYear = Number(film?.year) || null;
+  let checked = new Set();
+  for (let query of queries) {
+    let params = new URLSearchParams({
+      query,
+      include_adult: "false",
+      language: "en-US",
+    });
+    let data = await window.requestPosterJson(
+      fetchFn,
+      `${window.TMDB_API_BASE}/search/tv?${params}`,
+      { headers: { accept: "application/json" } },
+      "TMDB",
+      2,
+    );
+    for (let series of (data.results || []).slice(0, 5)) {
+      if (checked.has(series.id)) continue;
+      checked.add(series.id);
+      if (!window.tmdbSeriesPrefixesTitle(film, series)) continue;
+      let details;
+      try {
+        details = await window.requestPosterJson(
+          fetchFn,
+          `${window.TMDB_API_BASE}/tv/${encodeURIComponent(series.id)}?language=en-US`,
+          { headers: { accept: "application/json" } },
+          "TMDB",
+          2,
+        );
+      } catch (err) {
+        console.warn(`TMDB episode lookup failed for ${series.name}`, err);
+        continue;
+      }
+      let candidateSeasons = (details.seasons || [])
+        .filter((season) => Number(season?.season_number) >= 0)
+        .filter((season) => {
+          if (!targetYear) return true;
+          let aired = Number(String(season?.air_date || "").slice(0, 4));
+          return !aired || Math.abs(aired - targetYear) <= 2;
+        })
+        .slice(0, 5);
+      for (let season of candidateSeasons) {
+        let seasonDetails;
+        try {
+          seasonDetails = await window.requestPosterJson(
+            fetchFn,
+            `${window.TMDB_API_BASE}/tv/${encodeURIComponent(series.id)}/season/${encodeURIComponent(season.season_number)}?language=en-US`,
+            { headers: { accept: "application/json" } },
+            "TMDB",
+            2,
+          );
+        } catch (err) {
+          console.warn(
+            `TMDB season ${season.season_number} lookup failed for ${series.name}`,
+            err,
+          );
+          continue;
+        }
+        let episode = window.selectTmdbTvEpisode(
+          film,
+          details,
+          seasonDetails?.episodes || [],
+        );
+        if (episode)
+          return {
+            ...series,
+            id: `TV:${series.id}/S${season.season_number}E${episode.episode_number}`,
+            poster_path:
+              seasonDetails?.poster_path ||
+              season.poster_path ||
+              series.poster_path,
+          };
+      }
+    }
+  }
+  return null;
+};
+
+/**
  * Finds a film on TMDB by title and year: a movie first, then a whole TV
  * series (an exact title may have first aired up to two years away, as
  * Letterboxd often dates a series by its premiere), then one season of a
- * series.
+ * series, then one episode of a series.
  * @param {FilmRecord} film Film. @param {Function} fetchFn Fetch implementation. @returns {Promise<Object|null>} TMDB result, with a TV match's `id` in "TV:" notation.
  */
 window.lookupTmdbTitleMatch = async function (film, fetchFn) {
   return (
     (await window.lookupTmdbMovieSearch(film, fetchFn)) ||
     (await window.lookupTmdbTvSearch(film, fetchFn, { yearTolerance: 2 })) ||
-    (await window.lookupTmdbTvSeasonSearch(film, fetchFn))
+    (await window.lookupTmdbTvSeasonSearch(film, fetchFn)) ||
+    (await window.lookupTmdbTvEpisodeSearch(film, fetchFn))
   );
 };
 

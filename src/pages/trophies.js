@@ -78,7 +78,7 @@
   container.innerHTML = `
     <header class="completion-hero trophies-hero">
       <h1>${escape(ui("Trophies"))}</h1>
-      <p>${escape(ui("Curated cinephile milestones across director filmographies, cinematic franchises, and viewing progress."))}</p>
+      <p>${escape(ui("Curated cinephile milestones across director filmographies, cinematic franchises, canonical lists, and viewing progress."))}</p>
       ${summaryHtml}
     </header>
     <div class="trophies-content">
@@ -111,6 +111,7 @@
       "filmography",
       "franchise",
       "other-collection",
+      "canonical-list",
       "progress",
     ].includes(initialKind)
   ) {

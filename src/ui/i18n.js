@@ -307,9 +307,9 @@
     "Persona titles unlocked": { sv: "Personatitlar upplåsta" },
     "Trophies earned": { sv: "Troféer intjänade" },
     "Highest persona rank": { sv: "Högsta personarank" },
-    "Curated cinephile milestones across director filmographies, cinematic franchises, and viewing progress.":
+    "Curated cinephile milestones across director filmographies, cinematic franchises, canonical lists, and viewing progress.":
       {
-        sv: "Kurerade milstolpar för cineaster över regissörers filmografier, filmserier och tittframsteg.",
+        sv: "Kurerade milstolpar för cineaster över regissörers filmografier, filmserier, kanoniska listor och tittframsteg.",
       },
     Essentialist: { sv: "Essentialist" },
     Completionist: { sv: "Completionist" },
@@ -365,6 +365,27 @@
     "You completed the full theatrical canon.": {
       sv: "Du fullbordade hela biokanonen.",
     },
+    "Top {rank}": { sv: "Topp {rank}" },
+    "All {count} films": { sv: "Alla {count} filmer" },
+    "Watch every film in the top {rank} of {listName}.": {
+      sv: "Se varje film bland de {rank} främsta på {listName}.",
+    },
+    "Watch every film on {listName}.": {
+      sv: "Se varje film på {listName}.",
+    },
+    "You have seen the summit of {listName}.": {
+      sv: "Du har sett toppen av {listName}.",
+    },
+    "You have seen the top {rank} of {listName}.": {
+      sv: "Du har sett de {rank} främsta på {listName}.",
+    },
+    "You have watched every film on {listName}.": {
+      sv: "Du har sett varje film på {listName}.",
+    },
+    "Work down {listName} from the top: the top {essentialist}, the top {completionist}, then all {count} films.":
+      {
+        sv: "Arbeta dig nedför {listName} från toppen: de {essentialist} främsta, de {completionist} främsta och sedan alla {count} filmer.",
+      },
     "Watch all features and every expanded project.": {
       sv: "Se alla långfilmer och varje utökat projekt.",
     },
@@ -387,9 +408,9 @@
     "Your trophy cabinet is empty": {
       sv: "Ditt troféskåp är tomt",
     },
-    "Acquire trophies by watching curated milestones across director filmographies, franchises, and viewing progress.":
+    "Acquire trophies by watching curated milestones across director filmographies, franchises, canonical lists, and viewing progress.":
       {
-        sv: "Tjäna troféer genom att se kurerade milstolpar i regissörsfilmografier, franchiser och visningsframsteg.",
+        sv: "Tjäna troféer genom att se kurerade milstolpar i regissörsfilmografier, franchiser, kanoniska listor och visningsframsteg.",
       },
     "Trophy progress": {
       sv: "Troféframsteg",
@@ -397,9 +418,9 @@
     "{count} in progress": {
       sv: "{count} pågående",
     },
-    "Track upcoming milestones across director filmographies, franchises, and viewing progress.":
+    "Track upcoming milestones across director filmographies, franchises, canonical lists, and viewing progress.":
       {
-        sv: "Följ kommande milstolpar i regissörsfilmografier, franchiser och visningsframsteg.",
+        sv: "Följ kommande milstolpar i regissörsfilmografier, franchiser, kanoniska listor och visningsframsteg.",
       },
     "Filter trophies by kind": {
       sv: "Filtrera troféer efter typ",
@@ -932,6 +953,13 @@
     "Synced {count} new watch(es). Review remaining work in Build your Oskars.":
       {
         sv: "Synkade {count} nya visningar. Se återstående arbete i Bygg dina Oskars.",
+      },
+    "Synced {count} new watch(es), but {failed} could not be synced.": {
+      sv: "Synkade {count} nya visningar, men {failed} kunde inte synkas.",
+    },
+    "Could not sync {failed} Letterboxd watch(es). Check the film's TMDB match and try again.":
+      {
+        sv: "Kunde inte synka {failed} Letterboxd-visningar. Kontrollera filmens TMDB-matchning och försök igen.",
       },
     "Sync finished.": {
       sv: "Synkningen slutförd.",

@@ -1742,6 +1742,8 @@ window.canonicalDataRevision = function (canonical) {
  * @property {number} year Release year.
  * @property {string} kind Optional display label, or an empty string for films.
  * @property {boolean} watched Whether the active archive marks this work watched.
+ * @property {number} [rank] Published rank, for canonical list trophies.
+ * @property {string} [href] Link that replaces the film page URL; empty for no link.
  */
 
 /**
@@ -1773,7 +1775,7 @@ window.canonicalDataRevision = function (canonical) {
  * @typedef {Object} EarnedPersonaTitle
  * @property {string} collectionId Unique collection identifier.
  * @property {string} collectionTitle Collection display title.
- * @property {'person'|'franchise'|'collection'} entityType Type of entity represented.
+ * @property {'person'|'franchise'|'collection'|'canonical-list'|'progress'} entityType Type of entity represented.
  * @property {string} entityId Entity identifier (slug or UUID).
  * @property {TrophyTierKey} tier Tier key.
  * @property {string} title Tier title.
@@ -1823,8 +1825,8 @@ window.canonicalDataRevision = function (canonical) {
  * @property {string} domId Unique prefix for accessible heading and progress ids.
  * @property {string} title Collection or director name.
  * @property {string} personaName Persona base name (e.g. 'Nolan', 'Weir', 'Kon', 'Mission: Impossible').
- * @property {'person'|'franchise'|'collection'|'progress'} entityType Type of entity this trophy represents.
- * @property {string} [kind] Trophy category/kind ('filmography'|'franchise'|'other-collection'|'progress').
+ * @property {'person'|'franchise'|'collection'|'canonical-list'|'progress'} entityType Type of entity this trophy represents.
+ * @property {string} [kind] Trophy category/kind ('filmography'|'franchise'|'other-collection'|'canonical-list'|'progress').
  * @property {string} entityId Entity identifier (slug, id, or normalized name).
  * @property {string} emblem Typographic initials.
  * @property {string} [edition] Optional ornamental edition string.

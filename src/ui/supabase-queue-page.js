@@ -91,7 +91,10 @@
     // to it directly.
     function listGroups(rows, kind, keepId) {
       let groups = window.groupSupabaseQueueRows(rows, kind, membership);
-      if (kind === "year") return groups;
+      if (kind === "year")
+        return groups.filter(
+          (group) => openRows(group).length > 0 || group.id === keepId,
+        );
       if (POOLS[kind])
         return window.listSupabaseQueueCollections(
           groups,

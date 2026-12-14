@@ -168,8 +168,38 @@ window.selectTmdbTvSeason = function (film, series) {
 };
 
 /**
+ * Selects the episode of a TMDB series season whose "<series> <episode name>"
+ * title equals the film's title, ignoring punctuation (such as anthology
+ * episodes catalogued on Letterboxd like "Black Mirror: San Junipero").
+ * With a known year the episode must have aired within a year of it.
+ * @param {FilmRecord} film Film-like record.
+ * @param {{name?: string, original_name?: string}} series TMDB series details.
+ * @param {{episode_number: number, name?: string, air_date?: string}[]} episodes TMDB season episodes.
+ * @returns {{episode_number: number, name?: string, air_date?: string}|null} The matching episode.
+ */
+window.selectTmdbTvEpisode = function (film, series, episodes) {
+  let words = titleWords(film?.title);
+  let year = Number(film?.year) || null;
+  let seriesNames = [series?.name, series?.original_name]
+    .map(titleWords)
+    .filter(Boolean);
+  if (!words || !seriesNames.length) return null;
+  return (
+    (episodes || []).find((episode) => {
+      if (!(Number(episode?.episode_number) >= 1)) return false;
+      let episodeName = titleWords(episode?.name);
+      if (!episodeName) return false;
+      if (!seriesNames.some((name) => `${name} ${episodeName}` === words))
+        return false;
+      let aired = Number(posterYear(episode?.air_date));
+      return !year || (Boolean(aired) && Math.abs(aired - year) <= 1);
+    }) || null
+  );
+};
+
+/**
  * Tests whether a TMDB series name begins the film's title, the only case in
- * which one of its seasons can match it.
+ * which one of its seasons or episodes can match it.
  * @param {FilmRecord} film Film-like record.
  * @param {{name?: string, original_name?: string}} series TMDB series search result.
  * @returns {boolean} Whether the series is worth checking season by season.

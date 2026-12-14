@@ -1,4 +1,4 @@
-/** @file Renders curated 3-tier collection trophies, persona progression, and entity banner widgets. */
+/** @file Renders curated 3-tier collection and canonical list trophies, persona progression, and entity banner widgets. */
 
 /**
  * Renders an inline badge tag for a collection curation tier.
@@ -202,18 +202,26 @@ window.renderTrophyCabinet = function () {
   const otherCount = inProgress.filter(
     (c) => c.kind === "other-collection",
   ).length;
+  const canonicalListCount = inProgress.filter(
+    (c) => c.kind === "canonical-list",
+  ).length;
   const progressCount = inProgress.filter((c) => c.kind === "progress").length;
+
+  function trophyEntityUrl(col) {
+    if (col.entityType === "person")
+      return window.trophyPersonPageUrl(col.entityId);
+    if (col.entityType === "franchise")
+      return window.franchisePageUrl
+        ? window.franchisePageUrl(col.entityId)
+        : `franchise.html?id=${encodeURIComponent(col.entityId)}`;
+    if (col.entityType === "canonical-list")
+      return `completion.html?tab=canonical-lists#completion-canonical-list-${encodeURIComponent(col.entityId)}`;
+    return "";
+  }
 
   function renderAcquiredTrophyCard(col) {
     const colHeadingId = `acquired_${col.domId}Heading`;
-    const entityUrl =
-      col.entityType === "person"
-        ? window.trophyPersonPageUrl(col.entityId)
-        : col.entityType === "franchise"
-          ? window.franchisePageUrl
-            ? window.franchisePageUrl(col.entityId)
-            : `franchise.html?id=${encodeURIComponent(col.entityId)}`
-          : "";
+    const entityUrl = trophyEntityUrl(col);
     const titleHtml = entityUrl
       ? `<a class="trophy-entity-link" href="${escape(entityUrl)}">${escape(col.title)}</a>`
       : escape(col.title);
@@ -252,14 +260,7 @@ window.renderTrophyCabinet = function () {
 
   function renderCompactTrophyCard(col) {
     const colHeadingId = `${col.domId}Heading`;
-    const entityUrl =
-      col.entityType === "person"
-        ? window.trophyPersonPageUrl(col.entityId)
-        : col.entityType === "franchise"
-          ? window.franchisePageUrl
-            ? window.franchisePageUrl(col.entityId)
-            : `franchise.html?id=${encodeURIComponent(col.entityId)}`
-          : "";
+    const entityUrl = trophyEntityUrl(col);
     const titleHtml = entityUrl
       ? `<a class="trophy-entity-link" href="${escape(entityUrl)}">${escape(col.title)}</a>`
       : escape(col.title);
@@ -278,9 +279,11 @@ window.renderTrophyCabinet = function () {
         ? ui("Filmography")
         : col.kind === "franchise"
           ? ui("Franchises")
-          : col.kind === "progress"
-            ? ui("Progress")
-            : ui("Collections");
+          : col.kind === "canonical-list"
+            ? ui("Canonical lists")
+            : col.kind === "progress"
+              ? ui("Progress")
+              : ui("Collections");
 
     const tierStepsHtml = col.tierList
       .map((tier) => {
@@ -343,12 +346,19 @@ window.renderTrophyCabinet = function () {
             <ul class="exclusive-tier-list">
               ${validList
                 .map((film) => {
-                  const href = window.filmPageUrl
-                    ? window.filmPageUrl(film.id)
-                    : `film.html?id=${encodeURIComponent(film.id)}`;
+                  const href =
+                    film.href !== undefined
+                      ? film.href
+                      : window.filmPageUrl
+                        ? window.filmPageUrl(film.id)
+                        : `film.html?id=${encodeURIComponent(film.id)}`;
+                  const rank = film.rank ? `#${film.rank} ` : "";
+                  const title = href
+                    ? `<a href="${escape(href)}">${escape(film.title)}</a>`
+                    : escape(film.title);
                   return `<li>
                     <span class="trophy-film-state">${escape(ui(film.watched ? "Watched" : "Not watched"))}</span>
-                    <span><a href="${escape(href)}">${escape(film.title)}</a>${film.kind ? `<small class="trophy-film-kind">${escape(ui(film.kind))}</small>` : ""}</span>
+                    <span>${escape(rank)}${title}${film.kind ? `<small class="trophy-film-kind">${escape(ui(film.kind))}</small>` : ""}</span>
                     <span class="trophy-film-year">${film.year || ""}</span>
                   </li>`;
                 })
@@ -379,7 +389,7 @@ window.renderTrophyCabinet = function () {
       isPerson && col.activeTier
         ? ` data-trophy-medal-person="${escape(col.entityId)}" data-trophy-medal-tier="${escape(col.activeTier.tier)}" data-trophy-medal-emblem="${escape(col.emblem)}"`
         : "";
-    const emblemClass = `compact-trophy-emblem${tierClass}${isPerson && col.activeTier ? " is-person-medal" : ""}`;
+    const emblemClass = `compact-trophy-emblem${tierClass}${isPerson && col.activeTier ? " is-person-medal" : ""}${String(col.emblem || "").length > 3 ? " is-long-emblem" : ""}`;
 
     return `<article id="${escape(col.id)}" class="${cardClass}" data-trophy-kind="${escape(col.kind)}" aria-labelledby="${colHeadingId}">
       <div class="compact-trophy-header">
@@ -437,7 +447,7 @@ window.renderTrophyCabinet = function () {
     : `<div class="trophy-cabinet-empty">
         <div class="trophy-empty-emblem" aria-hidden="true">🏆</div>
         <h3>${escape(ui("Your trophy cabinet is empty"))}</h3>
-        <p>${escape(ui("Acquire trophies by watching curated milestones across director filmographies, franchises, and viewing progress."))}</p>
+        <p>${escape(ui("Acquire trophies by watching curated milestones across director filmographies, franchises, canonical lists, and viewing progress."))}</p>
       </div>`;
 
   return `<section id="trophies" class="trophy-cabinet" aria-labelledby="trophyCabinetHeading">
@@ -457,7 +467,7 @@ window.renderTrophyCabinet = function () {
         <h2 id="trophyProgressHeading">${escape(ui("Trophy progress"))}</h2>
         <span class="trophy-progress-counter">${escape(ui("{count} in progress", { count: inProgress.length }))}</span>
       </div>
-      <p>${escape(ui("Track upcoming milestones across director filmographies, franchises, and viewing progress."))}</p>
+      <p>${escape(ui("Track upcoming milestones across director filmographies, franchises, canonical lists, and viewing progress."))}</p>
     </header>
 
     <div class="trophy-kind-filters period-view-controls" role="group" aria-label="${escape(ui("Filter trophies by kind"))}">
@@ -465,6 +475,7 @@ window.renderTrophyCabinet = function () {
       <button type="button" class="period-view-pill" data-trophy-kind-filter="filmography">${escape(ui("Filmography"))} <span class="filter-count">(${filmographyCount})</span></button>
       ${franchiseCount > 0 ? `<button type="button" class="period-view-pill" data-trophy-kind-filter="franchise">${escape(ui("Franchises"))} <span class="filter-count">(${franchiseCount})</span></button>` : ""}
       ${otherCount > 0 ? `<button type="button" class="period-view-pill" data-trophy-kind-filter="other-collection">${escape(ui("Collections"))} <span class="filter-count">(${otherCount})</span></button>` : ""}
+      ${canonicalListCount > 0 ? `<button type="button" class="period-view-pill" data-trophy-kind-filter="canonical-list">${escape(ui("Canonical lists"))} <span class="filter-count">(${canonicalListCount})</span></button>` : ""}
       ${progressCount > 0 ? `<button type="button" class="period-view-pill" data-trophy-kind-filter="progress">${escape(ui("Progress"))} <span class="filter-count">(${progressCount})</span></button>` : ""}
     </div>
 

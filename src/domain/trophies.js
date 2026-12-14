@@ -1,4 +1,4 @@
-/** @file Defines curated collection trophies with 3-tier persona progression (Essentialist, Completionist, Sycophant) and dynamic qualification. */
+/** @file Defines curated collection and canonical list trophies with 3-tier persona progression (Essentialist, Completionist, Sycophant) and dynamic qualification. */
 (function () {
   /** @type {Record<string, string[]>} Registered joint trophy slugs and real catalog member names. */
   window.collectionTrophyTeamMembers = {
@@ -83,6 +83,42 @@
       essentialist: "Satoshi ON",
       completionist: "Konpletionst",
       sycophant: "Perfect View",
+    },
+  };
+
+  // One trophy per bundled canonical list, sliced by published rank. The first
+  // two tiers hold every film ranked at or above their cut-off, so a tie at the
+  // boundary joins the tier; Sycophant is the whole list. A bundled list
+  // without an entry has no trophy, which tests/trophies.test.js rejects.
+  /** @type {Record<string, {personaName: string, emblem: string, edition: string, essentialistRank: number, completionistRank: number}>} */
+  const canonicalListTrophies = {
+    "imdb-top-250": {
+      personaName: "IMDb Top 250",
+      emblem: "IMDb",
+      edition: "250",
+      essentialistRank: 25,
+      completionistRank: 100,
+    },
+    "letterboxd-top-250": {
+      personaName: "Letterboxd Top 250",
+      emblem: "LB",
+      edition: "250",
+      essentialistRank: 25,
+      completionistRank: 100,
+    },
+    "sight-and-sound-2022": {
+      personaName: "Sight & Sound",
+      emblem: "S&S",
+      edition: "2022",
+      essentialistRank: 10,
+      completionistRank: 50,
+    },
+    "nyt-100-21st-century": {
+      personaName: "NYT 100",
+      emblem: "NYT",
+      edition: "2025",
+      essentialistRank: 10,
+      completionistRank: 50,
     },
   };
 
@@ -505,12 +541,182 @@
     };
   };
 
+  function canonicalListCompletions(archive) {
+    return window.allCanonicalListsCompletion
+      ? [...window.allCanonicalListsCompletion({ state: archive }).values()]
+      : [];
+  }
+
+  /**
+   * Derives one three-tier trophy per bundled canonical list, each tier a top slice of the list by rank.
+   * @param {Object} [archive] Hydrated archive.
+   * @param {CanonicalListCompletion[]} [completions] List completions already computed for this archive.
+   * @returns {CollectionTrophyProgress[]} Canonical list trophies with active qualification.
+   */
+  window.canonicalListTrophiesData = function (
+    archive = window.state || {},
+    completions = canonicalListCompletions(archive),
+  ) {
+    const ui =
+      window.uiText ||
+      ((text, params = {}) => text.replace(/\{(\w+)\}/g, (_, k) => params[k]));
+
+    return completions.flatMap((list) => {
+      const config = canonicalListTrophies[list.id];
+      if (!config) return [];
+      const listName = config.personaName;
+      // Watched means what the Completion page's list progress means.
+      /** @type {TrophyWorkProgress[]} */
+      const films = [...list.items]
+        .sort((a, b) => a.rank - b.rank)
+        .map((item) => ({
+          id:
+            item.watchedFilm?.supabaseFilmId ||
+            item.watchedFilm?.id ||
+            `tmdb:${item.tmdbId}`,
+          title: item.title,
+          year: Number(item.year) || 0,
+          kind: "",
+          watched: item.watched,
+          rank: item.rank,
+          href: item.href || "",
+        }));
+      const upTo = (rank) => films.filter((film) => film.rank <= rank);
+      const { essentialistRank, completionistRank } = config;
+
+      const tierSpecs = [
+        {
+          tier: "essentialist",
+          title: "Essentialist",
+          badge: "🥉",
+          films: upTo(essentialistRank),
+          tierOnlyFilms: upTo(essentialistRank),
+          personaTitle: ui("{personaName} Essentialist", {
+            personaName: listName,
+          }),
+          scope: ui("Top {rank}", { rank: essentialistRank }),
+          criteria: ui("Watch every film in the top {rank} of {listName}.", {
+            rank: essentialistRank,
+            listName,
+          }),
+          celebration: ui("You have seen the summit of {listName}.", {
+            listName,
+          }),
+        },
+        {
+          tier: "completionist",
+          title: "Completionist",
+          badge: "🥈",
+          films: upTo(completionistRank),
+          tierOnlyFilms: films.filter(
+            (film) =>
+              film.rank > essentialistRank && film.rank <= completionistRank,
+          ),
+          personaTitle: ui("{personaName} Completionist", {
+            personaName: listName,
+          }),
+          scope: ui("Top {rank}", { rank: completionistRank }),
+          criteria: ui("Watch every film in the top {rank} of {listName}.", {
+            rank: completionistRank,
+            listName,
+          }),
+          celebration: ui("You have seen the top {rank} of {listName}.", {
+            rank: completionistRank,
+            listName,
+          }),
+        },
+        {
+          tier: "sycophant",
+          title: "Sycophant",
+          badge: "🥇",
+          films,
+          tierOnlyFilms: films.filter((film) => film.rank > completionistRank),
+          personaTitle: ui("{personaName} Sycophant", {
+            personaName: listName,
+          }),
+          scope: ui("All {count} films", { count: films.length }),
+          criteria: ui("Watch every film on {listName}.", { listName }),
+          celebration: ui("You have watched every film on {listName}.", {
+            listName,
+          }),
+        },
+      ];
+
+      /** @type {CollectionTierProgress[]} */
+      const tierList = tierSpecs.map((spec, index) => {
+        const watchedCount = spec.films.filter((film) => film.watched).length;
+        return {
+          ...spec,
+          tier: /** @type {TrophyTierKey} */ (spec.tier),
+          level: index + 1,
+          invitation: spec.criteria,
+          watchedCount,
+          total: spec.films.length,
+          earned: spec.films.length > 0 && watchedCount === spec.films.length,
+        };
+      });
+      const activeTier =
+        [...tierList].reverse().find((tier) => tier.earned) || null;
+      const nextTier = tierList.find((tier) => !tier.earned) || null;
+      const sycophant = tierList[2];
+      const criteria = ui(
+        "Work down {listName} from the top: the top {essentialist}, the top {completionist}, then all {count} films.",
+        {
+          listName,
+          essentialist: essentialistRank,
+          completionist: completionistRank,
+          count: films.length,
+        },
+      );
+      const id = `canonical-list-${list.id}`;
+
+      return [
+        {
+          id,
+          domId: `${id.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase())}Trophy`,
+          title: list.name,
+          personaName: listName,
+          kind: "canonical-list",
+          entityType: /** @type {'canonical-list'} */ ("canonical-list"),
+          entityId: list.id,
+          emblem: config.emblem,
+          edition: config.edition,
+          letterboxdUrl: null,
+          scope: sycophant.scope,
+          celebration: "",
+          invitation: criteria,
+          criteria,
+          tiers: {
+            essentialist: tierList[0],
+            completionist: tierList[1],
+            sycophant,
+          },
+          tierList,
+          activeTier,
+          activePersonaTitle: activeTier ? activeTier.personaTitle : null,
+          activeBadge: activeTier ? activeTier.badge : null,
+          nextTier,
+          highestEarnedLevel: activeTier ? activeTier.level : 0,
+          films,
+          watchedCount: sycophant.watchedCount,
+          total: sycophant.total,
+          earned: sycophant.earned,
+          isCurated: true,
+        },
+      ];
+    });
+  };
+
   /**
    * Derives viewing journey progress trophies (Volume, Decathlon, Critic, Canon).
    * @param {Object} [archive] Hydrated archive.
+   * @param {CanonicalListCompletion[]} [canonicalLists] List completions already computed for this archive.
    * @returns {CollectionTrophyProgress[]} Progress milestones with active qualification.
    */
-  window.progressTrophiesData = function (archive = window.state || {}) {
+  window.progressTrophiesData = function (
+    archive = window.state || {},
+    canonicalLists = canonicalListCompletions(archive),
+  ) {
     const ui = window.uiText || ((text) => text);
     const watchedMap = archive.filmsById || {};
     const watchedList = Object.values(watchedMap).filter(
@@ -533,13 +739,6 @@
     }).length;
 
     // 2. Canonical Lists
-    const canonicalLists = window.allCanonicalListsCompletion
-      ? [
-          ...(
-            window.allCanonicalListsCompletion({ state: archive }) || new Map()
-          ).values(),
-        ]
-      : [];
     const canonicalWatched = canonicalLists.reduce(
       (sum, list) => sum + (list.watchedCount || 0),
       0,
@@ -843,14 +1042,16 @@
   };
 
   /**
-   * Returns all collection and progress trophies.
+   * Returns all collection, canonical list and progress trophies.
    * @param {Object} [archive] Hydrated archive.
    * @returns {CollectionTrophyProgress[]} All trophies.
    */
   window.allTrophiesData = function (archive = window.state || {}) {
+    const lists = canonicalListCompletions(archive);
     return [
       ...window.collectionTrophiesData(archive),
-      ...window.progressTrophiesData(archive),
+      ...window.canonicalListTrophiesData(archive, lists),
+      ...window.progressTrophiesData(archive, lists),
     ];
   };
 

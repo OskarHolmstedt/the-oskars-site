@@ -619,18 +619,42 @@
           let result = await window.syncLetterboxdIntakes?.({ force: true });
           if (result?.status === "synced") {
             if (status) {
-              status.textContent =
-                result.createdCount > 0
-                  ? ui(
-                      "Synced {count} new watch(es). Review remaining work in Build your Oskars.",
-                      {
-                        count: result.createdCount,
-                      },
-                    )
-                  : ui("All caught up — no new Letterboxd watches found.");
+              if (result.failedCount > 0) {
+                status.textContent =
+                  result.createdCount > 0
+                    ? ui(
+                        "Synced {count} new watch(es), but {failed} could not be synced.",
+                        {
+                          count: result.createdCount,
+                          failed: result.failedCount,
+                        },
+                      )
+                    : ui(
+                        "Could not sync {failed} Letterboxd watch(es). Check the film's TMDB match and try again.",
+                        {
+                          failed: result.failedCount,
+                        },
+                      );
+              } else {
+                status.textContent =
+                  result.createdCount > 0
+                    ? ui(
+                        "Synced {count} new watch(es). Review remaining work in Build your Oskars.",
+                        {
+                          count: result.createdCount,
+                        },
+                      )
+                    : ui("All caught up — no new Letterboxd watches found.");
+              }
             }
             dataSourcesProfile = await window.loadSupabaseProfile();
             renderDataSources(dataSourcesProfile);
+          } else if (result?.status === "up_to_date") {
+            if (status) {
+              status.textContent = ui(
+                "All caught up — no new Letterboxd watches found.",
+              );
+            }
           } else if (result?.status === "fetch_failed") {
             if (status) {
               status.textContent = ui(

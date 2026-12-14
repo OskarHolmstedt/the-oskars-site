@@ -10,6 +10,9 @@
   let container = document.getElementById("rankYearPage");
 
   const PAGE_SIZE = 24;
+  const ALL_RATING_KEYS = [5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5].flatMap(
+    (value) => ["plus", "", "minus"].map((modifier) => `${value}|${modifier}`),
+  );
 
   let category =
     window.pageQueryParam?.("category") === "watchlist"
@@ -267,6 +270,43 @@
 
   // --- Watched helpers ---
 
+  function parseRatingKey(key) {
+    if (!key || key === "unrated") return { value: 0, modifier: "" };
+    let [rawValue, modifier = ""] = String(key).split("|");
+    let value = Number(rawValue);
+    return {
+      value: value >= 0.5 && value <= 5 ? value : 0,
+      modifier: modifier === "plus" || modifier === "minus" ? modifier : "",
+    };
+  }
+
+  function formatRatingKey(key) {
+    if (!key || key === "unrated") return ui("Unrated");
+    let parsed = parseRatingKey(key);
+    return parsed.value
+      ? window.renderFilmRating({
+          ratingValue: parsed.value,
+          ratingModifier: parsed.modifier,
+        })
+      : String(key);
+  }
+
+  function renderRatingSelect(filmId, currentKey, title) {
+    if (!canEdit) return "";
+    let isUnrated = !currentKey || currentKey === "unrated";
+    let placeholder = isUnrated
+      ? `<option value="" selected disabled>Rate…</option>`
+      : "";
+    let options = ALL_RATING_KEYS.map(
+      (key) =>
+        `<option value="${escape(key)}"${key === currentKey ? " selected" : ""}>${escape(formatRatingKey(key))}</option>`,
+    ).join("");
+    let label = isUnrated
+      ? `Rate ${title || "film"}`
+      : `Change rating for ${title || "film"}`;
+    return `<select class="rank-shelf-rating-select" data-shelf-rating-select data-film-id="${escape(filmId)}" aria-label="${escape(label)}"${isMutating ? " disabled" : ""}>${placeholder}${options}</select>`;
+  }
+
   function scopeEntries() {
     return allEntries.filter(
       (entry) =>
@@ -294,12 +334,62 @@
     return buckets;
   }
 
-  function renderRankCard(entry, bucketIndex) {
+  function renderUnratedCard(entry, bucketIndex) {
     let film = entry.films || {};
-    return `<article class="film-card ranking-edit-card"${canEdit && !isMutating ? ' draggable="true"' : ""} data-setup-rank-film-id="${escape(entry.film_id)}" data-setup-rank-index="${escape(bucketIndex)}">
+    return `<article class="film-card ranking-edit-card rank-unrated-card"${canEdit && !isMutating ? ' draggable="true"' : ""} data-setup-rank-film-id="${escape(entry.film_id)}" data-source-shelf-key="unrated" data-setup-rank-index="${escape(bucketIndex)}">
+      ${film.poster_url ? `<img src="${escape(film.poster_url)}" alt="" class="rate-watched-poster-thumb" loading="lazy" decoding="async">` : ""}
+      <a class="table-film-link" href="${escape(window.filmPageUrl(entry.film_id))}">${escape(film.title || "Unknown film")}</a>
+      ${renderRatingSelect(entry.film_id, "unrated", film.title)}
+    </article>`;
+  }
+
+  function renderUnratedTray(unratedEntries) {
+    if (!unratedEntries.length) return "";
+    let total = unratedEntries.length;
+    let pageState = window.paginationState
+      ? window.paginationState(total, shelfPages.get("unrated") || 1, PAGE_SIZE)
+      : { sliceStart: 0, sliceEnd: total, page: 1, pageCount: 1 };
+    shelfPages.set("unrated", pageState.page);
+
+    let pagedEntries = unratedEntries.slice(
+      pageState.sliceStart,
+      pageState.sliceEnd,
+    );
+    let cards = pagedEntries
+      .map((entry, index) =>
+        renderUnratedCard(entry, pageState.sliceStart + index),
+      )
+      .join("");
+
+    let paginationHtml =
+      pageState.pageCount > 1 && window.renderPaginationControls
+        ? window.renderPaginationControls({
+            total,
+            page: pageState.page,
+            pageSize: PAGE_SIZE,
+            dataAttribute: "data-shelf-page-target",
+            itemLabel: ui("films"),
+            ariaLabel: ui("Film pages"),
+          })
+        : "";
+
+    return `<div class="setup-year-category-row setup-year-shelf rank-unrated-tray is-expanded" data-shelf-key="unrated">
+      <div class="setup-year-category-header setup-year-shelf-header">
+        <span class="setup-year-rank-bucket-label">${escape(ui("Unrated"))} <small>(${escape(total)})</small></span>
+        ${canEdit ? `<span class="setup-ranking-state is-mechanical">Drag onto a shelf or pick a rating</span>` : ""}
+      </div>
+      <div class="film-grid setup-year-pool-grid">${cards}</div>
+      ${paginationHtml}
+    </div>`;
+  }
+
+  function renderRankCard(entry, bucketIndex, shelfKey) {
+    let film = entry.films || {};
+    return `<article class="film-card ranking-edit-card"${canEdit && !isMutating ? ' draggable="true"' : ""} data-setup-rank-film-id="${escape(entry.film_id)}" data-source-shelf-key="${escape(shelfKey)}" data-setup-rank-index="${escape(bucketIndex)}">
       ${film.poster_url ? `<img src="${escape(film.poster_url)}" alt="" class="rate-watched-poster-thumb" loading="lazy" decoding="async">` : ""}
       <a class="table-film-link" href="${escape(window.filmPageUrl(entry.film_id))}">${escape(film.title || "Unknown film")}</a>
       ${entry.rank_confirmed === false ? `<span class="film-rank">${escape("NR")}</span>` : ""}
+      ${renderRatingSelect(entry.film_id, shelfKey, film.title)}
     </article>`;
   }
 
@@ -310,14 +400,16 @@
         ? ui("Unrated")
         : watched?.rating
           ? window.renderFilmRating(watched)
-          : key;
+          : formatRatingKey(key);
     if (bucketEntries.length === 1) {
-      return `<div class="setup-year-category-row setup-year-shelf is-settled">
+      let entry = bucketEntries[0];
+      return `<div class="setup-year-category-row setup-year-shelf is-settled" data-shelf-key="${escape(key)}" data-shelf-drop-target="${escape(key)}">
         <div class="setup-year-category-header setup-year-shelf-header">
           <span class="setup-year-rank-bucket-label">${escape(label)}</span>
-          <a class="setup-year-section-empty" href="${escape(window.filmPageUrl(bucketEntries[0].film_id))}">${escape(bucketEntries[0].films?.title || "")}</a>
-          <span class="setup-ranking-state is-reviewed">${bucketEntries[0].position ? "Settled" : "No comparison needed"}</span>
-          ${canEdit && !bucketEntries[0].position ? `<button type="button" class="sort-order-button" data-setup-rank-confirm="${escape(key)}">Place film</button>` : ""}
+          <a class="setup-year-section-empty"${canEdit && !isMutating ? ' draggable="true"' : ""} data-setup-rank-film-id="${escape(entry.film_id)}" data-source-shelf-key="${escape(key)}" data-setup-rank-index="0" href="${escape(window.filmPageUrl(entry.film_id))}">${escape(entry.films?.title || "")}</a>
+          <span class="setup-ranking-state is-reviewed">${entry.position ? "Settled" : "No comparison needed"}</span>
+          ${renderRatingSelect(entry.film_id, key, entry.films?.title)}
+          ${canEdit && !entry.position ? `<button type="button" class="sort-order-button" data-setup-rank-confirm="${escape(key)}">Place film</button>` : ""}
         </div>
       </div>`;
     }
@@ -334,7 +426,7 @@
       ${canEdit ? `<button type="button" class="sort-order-button" data-setup-rank-bucket-toggle="${escape(key)}">${escape(isExpanded ? "Collapse" : "Reorder")}</button>` : ""}
     </div>`;
     if (!isExpanded)
-      return `<div class="setup-year-category-row setup-year-shelf">${header}</div>`;
+      return `<div class="setup-year-category-row setup-year-shelf" data-shelf-key="${escape(key)}" data-shelf-drop-target="${escape(key)}">${header}</div>`;
 
     let total = bucketEntries.length;
     let pageState = window.paginationState
@@ -348,7 +440,7 @@
     );
     let cards = pagedEntries
       .map((entry, index) =>
-        renderRankCard(entry, pageState.sliceStart + index),
+        renderRankCard(entry, pageState.sliceStart + index, key),
       )
       .join("");
 
@@ -364,7 +456,7 @@
           })
         : "";
 
-    return `<div class="setup-year-category-row setup-year-shelf is-expanded" data-shelf-key="${escape(key)}">
+    return `<div class="setup-year-category-row setup-year-shelf is-expanded" data-shelf-key="${escape(key)}" data-shelf-drop-target="${escape(key)}">
       ${header}
       <div class="film-grid setup-year-pool-grid">${cards}</div>
       ${paginationHtml}
@@ -384,41 +476,124 @@
         periodType === "year" ? "Rate this year" : "Rate watched films";
       return `<div class="setup-year-section-empty"><p>No watched films yet for ${escape(titleLabel)}.</p><a class="button-link" href="${rateLink}">${escape(rateText)}</a></div>`;
     }
-    let orderedKeys = [...buckets.keys()].sort(
-      (left, right) =>
-        window.supabaseRankingRatingSortValueFromKey(right) -
-        window.supabaseRankingRatingSortValueFromKey(left),
-    );
-    if (expandedRatingBucket === undefined) {
+    let unratedEntries = buckets.get("unrated") || [];
+    let ratedKeys = [...buckets.keys()]
+      .filter((key) => key !== "unrated")
+      .sort(
+        (left, right) =>
+          window.supabaseRankingRatingSortValueFromKey(right) -
+          window.supabaseRankingRatingSortValueFromKey(left),
+      );
+    if (
+      expandedRatingBucket === undefined ||
+      (expandedRatingBucket !== null && !buckets.has(expandedRatingBucket))
+    ) {
       expandedRatingBucket =
-        orderedKeys.find((key) => buckets.get(key).length > 1) || null;
+        ratedKeys.find((key) => buckets.get(key).length > 1) || null;
     }
-    let sections = orderedKeys
+    let unratedHtml = renderUnratedTray(unratedEntries);
+    let sections = ratedKeys
       .map((key) => renderRatingBucket(key, buckets.get(key)))
       .join("");
-    let multiFilmGroups = orderedKeys
+    let noRatedYetHtml =
+      !ratedKeys.length && unratedEntries.length
+        ? `<p class="setup-year-section-empty">Pick a rating on a film above to start its shelf.</p>`
+        : "";
+    let multiFilmGroups = ratedKeys
       .map((key) => buckets.get(key))
       .filter((group) => group.length > 1);
-    let heatComplete = multiFilmGroups.every((group) =>
-      group.every((entry) => entry.rank_confirmed !== false),
-    );
+    let heatComplete =
+      !unratedEntries.length &&
+      ratedKeys.length > 0 &&
+      multiFilmGroups.every((group) =>
+        group.every((entry) => entry.rank_confirmed !== false),
+      );
 
     let footerHtml = heatComplete
       ? `<span>${periodType === "alltime" ? "All-time ranking complete" : "Selected order reviewed"}</span><a class="button-link" href="merge.html?mode=watched">Merge ordered groups →</a>`
-      : `<a class="button-link" href="ranking-review.html?type=${escape(scopeType)}&amp;key=${escape(scopeKey)}">Compare two at a time</a>`;
+      : ratedKeys.length
+        ? `<a class="button-link" href="ranking-review.html?type=${escape(scopeType)}&amp;key=${escape(scopeKey)}">Compare two at a time</a>`
+        : "";
 
-    let scopeNoun =
-      periodType === "year"
-        ? "year"
-        : periodType === "decade"
-          ? "decade"
-          : periodType === "century"
-            ? "century"
-            : "all-time";
+    let statusText = statusMessage
+      ? `<p role="status" class="setup-year-status">${escape(statusMessage)}</p>`
+      : '<p role="status" class="setup-year-status" style="display:none;"></p>';
 
-    return `<p class="setup-year-section-empty">Edits this ${escape(scopeNoun)}’s order inside the same exact rating only. Every period uses this same saved order.</p>
-      <div class="setup-year-category-list">${sections}</div>
-      <div class="setup-ranking-footer">${footerHtml}</div>`;
+    return `<p class="setup-year-section-empty">Drag films within a shelf to order them, or drag onto another shelf (or change a card’s rating) to move them. Every period uses this same saved order.</p>
+      ${statusText}
+      <div class="setup-year-category-list">${unratedHtml}${sections}${noRatedYetHtml}</div>
+      ${footerHtml ? `<div class="setup-ranking-footer">${footerHtml}</div>` : ""}`;
+  }
+
+  async function moveWatchedFilmToShelf(filmId, targetKey, targetIndex = null) {
+    let parsed = parseRatingKey(targetKey);
+    if (!parsed.value || !canEdit || isMutating) return;
+    let watchedRow = watchedByFilmId.get(filmId);
+    let sourceKey = window.supabaseRankingRatingKey(watchedRow);
+    if (!watchedRow || sourceKey === targetKey) return;
+    let filmTitle = watchedRow.films?.title || "Film";
+
+    isMutating = true;
+    statusMessage = `Saving ${filmTitle}…`;
+    render();
+    try {
+      await window.setSupabaseWatchedRating(
+        watchedRow.id || filmId,
+        parsed.value,
+        parsed.modifier,
+      );
+      let workspace = window.getSupabaseWorkspace();
+      watchedByFilmId = new Map(
+        (workspace?.watched || []).map((row) => [row.film_id, row]),
+      );
+      let loaded = await window.loadSupabaseRanking(scopeKey, scopeType);
+      allEntries = loaded.entries;
+
+      if (targetIndex !== null) {
+        let bucketEntries = [...(ratingBuckets().get(targetKey) || [])];
+        let fromIndex = bucketEntries.findIndex(
+          (entry) => entry.film_id === filmId,
+        );
+        if (fromIndex >= 0 && bucketEntries.length > 1) {
+          let insertIndex = Math.min(
+            Math.max(0, targetIndex),
+            bucketEntries.length - 1,
+          );
+          let [moved] = bucketEntries.splice(fromIndex, 1);
+          bucketEntries.splice(insertIndex, 0, moved);
+          await window.saveWatchedOrdering(
+            targetKey,
+            [...new Set(bucketEntries.map((row) => row.films?.year || 0))],
+            bucketEntries,
+          );
+          let refreshedWorkspace = window.getSupabaseWorkspace();
+          watchedByFilmId = new Map(
+            (refreshedWorkspace?.watched || []).map((row) => [
+              row.film_id,
+              row,
+            ]),
+          );
+          let reloaded = await window.loadSupabaseRanking(scopeKey, scopeType);
+          allEntries = reloaded.entries;
+          shelfPages.set(targetKey, Math.floor(insertIndex / PAGE_SIZE) + 1);
+        }
+      }
+
+      let updatedTargetBucket = ratingBuckets().get(targetKey) || [];
+      if (updatedTargetBucket.length > 1) {
+        expandedRatingBucket = targetKey;
+      }
+      statusMessage =
+        sourceKey === "unrated"
+          ? `Rated ${filmTitle} ${formatRatingKey(targetKey)}.`
+          : `Moved ${filmTitle} to ${formatRatingKey(targetKey)}.`;
+    } catch (error) {
+      statusMessage = `Could not update rating: ${error.message || error}`;
+      alert(error.message || String(error));
+    } finally {
+      isMutating = false;
+      render();
+    }
   }
 
   // --- Watchlist and Rewatchlist helpers ---
@@ -779,7 +954,7 @@
           : `Order ${escape(titleLabel)} rewatchlist`;
     let descText =
       category === "watched"
-        ? "Arrange films only against others with the same exact rating."
+        ? "Rate unrated films, move films between shelves, or order films within the same exact rating."
         : "Arrange films only against others with the same exact tier.";
 
     let viewUrl =
@@ -1029,6 +1204,24 @@
     }
   });
 
+  container.addEventListener("change", async (event) => {
+    let select = event.target.closest("[data-shelf-rating-select]");
+    if (!select || category !== "watched") return;
+    if (!canEdit || isMutating) return;
+    let filmId = select.dataset.filmId;
+    let targetKey = select.value;
+    if (!filmId || !targetKey) return;
+    await moveWatchedFilmToShelf(filmId, targetKey);
+  });
+
+  function clearDragHighlights() {
+    container
+      .querySelectorAll?.(".drop-target, .is-shelf-drop-target")
+      .forEach((el) => {
+        el.classList.remove("drop-target", "is-shelf-drop-target");
+      });
+  }
+
   container.addEventListener("dragstart", (event) => {
     if (!canEdit || isMutating) {
       event.preventDefault();
@@ -1037,59 +1230,91 @@
     let card = event.target.closest("[data-setup-rank-film-id]");
     if (!card) return;
     let shelf = card.closest("[data-watchlist-year-tier]");
+    let sourceShelf = card.closest("[data-shelf-key]");
     dragPayload = {
       filmId: card.dataset.setupRankFilmId,
       tier: shelf?.dataset.watchlistYearTier,
+      sourceKey:
+        card.dataset.sourceShelfKey || sourceShelf?.dataset.shelfKey || "",
       index: Number(card.dataset.setupRankIndex),
     };
     event.dataTransfer.effectAllowed = "move";
-    if (category === "watchlist" || category === "rewatchlist") {
-      event.dataTransfer.setData("text/plain", dragPayload.filmId);
-    }
+    event.dataTransfer.setData("text/plain", dragPayload.filmId);
     card.classList.add("dragging");
+    container.classList?.add("is-dragging-film");
   });
 
   container.addEventListener("dragend", (event) => {
     event.target
       .closest("[data-setup-rank-film-id]")
       ?.classList.remove("dragging");
+    container.classList?.remove("is-dragging-film");
+    clearDragHighlights();
     dragPayload = null;
   });
 
   container.addEventListener("dragover", (event) => {
-    if (!canEdit || isMutating) return;
-    let target = event.target.closest("[data-setup-rank-film-id]");
-    if (!dragPayload || !target) return;
-    let targetShelf = target.closest("[data-watchlist-year-tier]");
-    if (
-      (category === "watchlist" || category === "rewatchlist") &&
-      targetShelf?.dataset.watchlistYearTier !== dragPayload.tier
-    )
+    if (!canEdit || isMutating || !dragPayload) return;
+    if (category === "watchlist" || category === "rewatchlist") {
+      let target = event.target.closest("[data-setup-rank-film-id]");
+      if (!target) return;
+      let targetShelf = target.closest("[data-watchlist-year-tier]");
+      if (targetShelf?.dataset.watchlistYearTier !== dragPayload.tier) return;
+      event.preventDefault();
+      target.classList.add("drop-target");
       return;
-    event.preventDefault();
-    target.classList.add("drop-target");
+    }
+
+    let targetShelfEl = event.target.closest("[data-shelf-drop-target]");
+    if (!targetShelfEl) return;
+    let targetShelfKey = targetShelfEl.dataset.shelfDropTarget;
+    if (!targetShelfKey || targetShelfKey === "unrated") return;
+
+    let targetCard = event.target.closest("[data-setup-rank-film-id]");
+    if (
+      targetCard &&
+      targetCard.dataset.setupRankFilmId !== dragPayload.filmId &&
+      targetCard.closest("[data-shelf-key]")?.dataset.shelfKey ===
+        targetShelfKey
+    ) {
+      event.preventDefault();
+      clearDragHighlights();
+      targetCard.classList.add("drop-target");
+      return;
+    }
+
+    if (targetShelfKey !== dragPayload.sourceKey) {
+      event.preventDefault();
+      clearDragHighlights();
+      targetShelfEl.classList.add("is-shelf-drop-target");
+    }
   });
 
   container.addEventListener("dragleave", (event) => {
     event.target
       .closest("[data-setup-rank-film-id]")
       ?.classList.remove("drop-target");
+    let shelf = event.target.closest("[data-shelf-drop-target]");
+    if (
+      shelf &&
+      !(
+        event.relatedTarget instanceof Node &&
+        shelf.contains?.(event.relatedTarget)
+      )
+    ) {
+      shelf.classList.remove("is-shelf-drop-target");
+    }
   });
 
   container.addEventListener("drop", async (event) => {
-    let target = event.target.closest("[data-setup-rank-film-id]");
-    if (
-      !canEdit ||
-      isMutating ||
-      !dragPayload ||
-      !target ||
-      target.dataset.setupRankFilmId === dragPayload.filmId
-    )
-      return;
-    event.preventDefault();
-    target.classList.remove("drop-target");
+    if (!canEdit || isMutating || !dragPayload) return;
 
     if (category === "watchlist" || category === "rewatchlist") {
+      let target = event.target.closest("[data-setup-rank-film-id]");
+      if (!target || target.dataset.setupRankFilmId === dragPayload.filmId)
+        return;
+      event.preventDefault();
+      target.classList.remove("drop-target");
       let targetShelf = target.closest("[data-watchlist-year-tier]");
       if (targetShelf?.dataset.watchlistYearTier !== dragPayload.tier) return;
       let targetIndex = Number(target.dataset.setupRankIndex);
@@ -1097,13 +1322,43 @@
       return;
     }
 
+    let targetShelfEl = event.target.closest("[data-shelf-drop-target]");
+    if (!targetShelfEl) return;
+    let shelfKey = targetShelfEl.dataset.shelfDropTarget;
+    if (!shelfKey || shelfKey === "unrated") return;
+
+    event.preventDefault();
+    let payload = dragPayload;
+    clearDragHighlights();
+    container.classList?.remove("is-dragging-film");
+    dragPayload = null;
+
+    let targetCard = event.target.closest("[data-setup-rank-film-id]");
+    let sameShelfCard =
+      targetCard &&
+      targetCard.dataset.setupRankFilmId !== payload.filmId &&
+      targetCard.closest("[data-shelf-key]")?.dataset.shelfKey === shelfKey
+        ? targetCard
+        : null;
+
+    if (shelfKey !== payload.sourceKey) {
+      let targetIndex = sameShelfCard
+        ? Number(sameShelfCard.dataset.setupRankIndex)
+        : null;
+      await moveWatchedFilmToShelf(
+        payload.filmId,
+        shelfKey,
+        Number.isFinite(targetIndex) ? targetIndex : null,
+      );
+      return;
+    }
+
+    if (!sameShelfCard) return;
     isMutating = true;
-    let shelfEl = target.closest("[data-shelf-key]");
-    let shelfKey = shelfEl?.dataset.shelfKey || expandedRatingBucket;
     let bucketEntries = [...(ratingBuckets().get(shelfKey) || [])];
-    let targetIndex = Number(target.dataset.setupRankIndex);
+    let targetIndex = Number(sameShelfCard.dataset.setupRankIndex);
     let fromIndex = bucketEntries.findIndex(
-      (entry) => entry.film_id === dragPayload.filmId,
+      (entry) => entry.film_id === payload.filmId,
     );
     if (fromIndex >= 0 && targetIndex >= 0 && fromIndex !== targetIndex) {
       let [moved] = bucketEntries.splice(fromIndex, 1);
@@ -1133,6 +1388,7 @@
       active &&
       (active.tagName === "INPUT" ||
         active.tagName === "TEXTAREA" ||
+        active.tagName === "SELECT" ||
         active.isContentEditable);
     if (inInput || isMutating) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1207,6 +1463,7 @@
   async function initCategory() {
     if (!valid) return;
     if (category === "watched") {
+      statusMessage = "";
       await window.loadSupabaseWorkspace({ parts: ["watched"] });
       let workspace = window.getSupabaseWorkspace();
       watchedByFilmId = new Map(

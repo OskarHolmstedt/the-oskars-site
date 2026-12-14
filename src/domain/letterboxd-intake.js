@@ -103,14 +103,38 @@
   }
 
   /**
+   * Builds a stable film identity key for an RSS item so consecutive items
+   * sharing a leaked `<tmdb:movieId>` can be distinguished from rewatches of
+   * the same film.
+   * @param {string} link Item link URL.
+   * @param {string} title Parsed film title.
+   * @param {number|null} year Parsed release year.
+   * @returns {string}
+   */
+  function rssFilmKey(link, title, year) {
+    let slugMatch = String(link || "").match(/\/film\/([^/?#]+)/i);
+    if (slugMatch) return `slug:${slugMatch[1].toLowerCase()}`;
+    let cleanTitle = String(title || "")
+      .trim()
+      .toLowerCase();
+    if (!cleanTitle) return "";
+    return `title:${cleanTitle}|${year || ""}`;
+  }
+
+  /**
    * Parses standard Letterboxd RSS XML into structured diary entry records.
+   * Strips leaked `<tmdb:movieId>` carry-over values when Letterboxd repeats
+   * the preceding item's movie ID on a different film, and parses `<tmdb:tvId>`
+   * as a `TV:<id>` reference.
    * @param {string} xmlText Raw XML string from Letterboxd RSS.
-   * @returns {Array<{title: string, year: number|null, watchedDate: string|null, pubDate: string|null, rewatch: boolean, rating: number|null, tmdbId: number|null, link: string, guid: string}>}
+   * @returns {Array<{title: string, year: number|null, watchedDate: string|null, pubDate: string|null, rewatch: boolean, rating: number|null, tmdbId: number|string|null, link: string, guid: string}>}
    */
   window.parseLetterboxdRssXml = function (xmlText) {
     let items = [];
     let itemRegex = /<item\b[^>]*>([\s\S]*?)<\/item>/gi;
     let match;
+    let lastRawMovieId = null;
+    let lastMovieIdOwnerKey = "";
     while ((match = itemRegex.exec(String(xmlText || ""))) !== null) {
       let block = match[1];
       let getTag = (name) => {
@@ -123,19 +147,44 @@
 
       let rawYear = getTag("letterboxd:filmYear");
       let rawRating = getTag("letterboxd:memberRating");
-      let rawTmdb = getTag("tmdb:movieId");
+      let rawMovieId = parseNullableInt(getTag("tmdb:movieId"));
+      let rawTvId = parseNullableInt(getTag("tmdb:tvId"));
       let rawRewatch = getTag("letterboxd:rewatch");
       let filmTitle = getTag("letterboxd:filmTitle") || getTag("title");
+      let year = parseNullableInt(rawYear);
+      let link = getTag("link");
+      let filmKey = rssFilmKey(link, filmTitle, year);
+
+      /** @type {number|string|null} */
+      let tmdbId = null;
+      if (rawMovieId !== null) {
+        if (
+          rawMovieId === lastRawMovieId &&
+          filmKey &&
+          lastMovieIdOwnerKey &&
+          filmKey !== lastMovieIdOwnerKey
+        ) {
+          tmdbId = null;
+        } else {
+          tmdbId = rawMovieId;
+          lastRawMovieId = rawMovieId;
+          lastMovieIdOwnerKey = filmKey;
+        }
+      } else {
+        lastRawMovieId = null;
+        lastMovieIdOwnerKey = "";
+        if (rawTvId !== null) tmdbId = `TV:${rawTvId}`;
+      }
 
       items.push({
         title: filmTitle,
-        year: parseNullableInt(rawYear),
+        year,
         watchedDate: getTag("letterboxd:watchedDate") || null,
         pubDate: getTag("pubDate") || null,
         rewatch: rawRewatch.toLowerCase() === "yes",
         rating: parseNullableFloat(rawRating),
-        tmdbId: parseNullableInt(rawTmdb),
-        link: getTag("link"),
+        tmdbId,
+        link,
         guid: getTag("guid"),
       });
     }
@@ -188,6 +237,31 @@
   };
 
   /**
+   * Returns true when an RSS item represents a watched diary/review entry
+   * rather than a non-diary item such as a Letterboxd list.
+   * @param {Object} entry Parsed RSS item.
+   * @returns {boolean}
+   */
+  function isDiaryRssEntry(entry) {
+    if (!entry || !String(entry.title || "").trim()) return false;
+    if (/^letterboxd-list-/i.test(String(entry.guid || ""))) return false;
+    if (/\/list\//i.test(String(entry.link || ""))) return false;
+    return true;
+  }
+
+  /**
+   * Converts a user-scoped Letterboxd diary film link into its canonical film URL.
+   * @param {string} link RSS item link.
+   * @returns {string|undefined}
+   */
+  function canonicalLetterboxdFilmUrl(link) {
+    let match = String(link || "").match(
+      /^https?:\/\/(?:www\.)?letterboxd\.com\/(?:[^/]+\/)?film\/([^/?#]+)/i,
+    );
+    return match ? `https://letterboxd.com/film/${match[1]}/` : undefined;
+  }
+
+  /**
    * Checks whether a film identity matches an existing watched or watchlist record.
    * @param {Object} candidate Film candidate with title, year, tmdbId.
    * @param {Array<Object>} list List of watched or watchlist items.
@@ -195,7 +269,10 @@
    */
   function findExistingMatch(candidate, list) {
     if (!candidate || !list?.length) return null;
-    let targetTmdb = candidate.tmdbId ? Number(candidate.tmdbId) : null;
+    let rawTmdb =
+      candidate.tmdbId != null ? String(candidate.tmdbId).trim() : "";
+    let targetTvRef = /^TV:/i.test(rawTmdb) ? rawTmdb.toUpperCase() : "";
+    let targetTmdb = !targetTvRef && rawTmdb ? Number(rawTmdb) : null;
     let targetTitle =
       window.comparableFilmTitle?.(candidate.title) ||
       candidate.title.toLowerCase();
@@ -203,6 +280,11 @@
 
     for (let item of list) {
       let film = item.films || item.film || item;
+      let filmTvRef = String(film.tmdb_tv_ref || film.tmdbTvRef || "")
+        .trim()
+        .toUpperCase();
+      if (targetTvRef && filmTvRef && targetTvRef === filmTvRef) return item;
+
       let filmTmdb =
         film.tmdb_id || film.tmdbId
           ? Number(film.tmdb_id || film.tmdbId)
@@ -225,7 +307,7 @@
    * diary watches, moves watchlist items or creates fresh Intakes, and updates the sync timestamp.
    * @param {Object} [options]
    * @param {boolean} [options.force] Whether to bypass the 10-minute session debounce.
-   * @returns {Promise<{status: string, createdCount?: number, latestWorkflowId?: string, reason?: string}>}
+   * @returns {Promise<{status: string, createdCount?: number, failedCount?: number, latestWorkflowId?: string, reason?: string}>}
    */
   window.syncLetterboxdIntakes = async function (options = {}) {
     let ready = await window.ensureSupabaseClient?.();
@@ -259,8 +341,36 @@
       return { status: "fetch_failed", reason: feedResult?.reason || "empty" };
     }
 
-    // Work with entries chronologically (oldest to newest) so earlier watches are intaked first
-    let entries = [...feedResult.entries].sort((a, b) => {
+    // Strip any leaked `<tmdb:movieId>` carry-over in feed order (newest-first)
+    // before sorting chronologically, in case an upstream relay didn't strip it.
+    let lastRawMovieId = null;
+    let lastMovieIdOwnerKey = "";
+    let sanitizedEntries = feedResult.entries.map((entry) => {
+      let filmKey = rssFilmKey(entry.link, entry.title, entry.year);
+      let isNumericMovieId =
+        typeof entry.tmdbId === "number" &&
+        Number.isInteger(entry.tmdbId) &&
+        entry.tmdbId > 0;
+      if (isNumericMovieId) {
+        if (
+          entry.tmdbId === lastRawMovieId &&
+          filmKey &&
+          lastMovieIdOwnerKey &&
+          filmKey !== lastMovieIdOwnerKey
+        ) {
+          return { ...entry, tmdbId: null };
+        }
+        lastRawMovieId = entry.tmdbId;
+        lastMovieIdOwnerKey = filmKey;
+        return entry;
+      }
+      lastRawMovieId = null;
+      lastMovieIdOwnerKey = "";
+      return entry;
+    });
+
+    // Work with diary entries chronologically (oldest to newest) so earlier watches are intaked first
+    let entries = sanitizedEntries.filter(isDiaryRssEntry).sort((a, b) => {
       let timeA = a.pubDate ? new Date(a.pubDate).getTime() : 0;
       let timeB = b.pubDate ? new Date(b.pubDate).getTime() : 0;
       return timeA - timeB;
@@ -283,15 +393,17 @@
     }
 
     if (!candidateEntries.length) {
-      return { status: "up_to_date", createdCount: 0 };
+      return { status: "up_to_date", createdCount: 0, failedCount: 0 };
     }
 
     // Ensure we have current workspace lists to check duplicates
     let workspace = await window.loadSupabaseWorkspace?.();
-    let watchedList = workspace?.watched || [];
-    let watchlist = workspace?.watchlist || [];
+    let watchedList = [...(workspace?.watched || [])];
+    let watchlist = [...(workspace?.watchlist || [])];
 
     let createdCount = 0;
+    let failedCount = 0;
+    let hasFailure = false;
     let latestWorkflowId = null;
     let latestPubDate = profile.letterboxd_last_synced_at;
 
@@ -300,11 +412,12 @@
       if (existingWatched) {
         // Film is already watched. If this is marked as a rewatch on Letterboxd,
         // we can preserve the record without raising a duplicate intake error.
-        if (entry.pubDate) latestPubDate = entry.pubDate;
+        if (!hasFailure && entry.pubDate) latestPubDate = entry.pubDate;
         continue;
       }
 
       let existingWatchlist = findExistingMatch(entry, watchlist);
+      let entrySucceeded = false;
       try {
         let workflow = null;
         if (existingWatchlist) {
@@ -319,8 +432,9 @@
         } else {
           workflow = await window.createSupabaseFreshWatchedIntake({
             title: entry.title,
-            year: entry.year || 2026,
+            year: entry.year || new Date().getFullYear(),
             tmdbId: entry.tmdbId || undefined,
+            letterboxdUrl: canonicalLetterboxdFilmUrl(entry.link),
             rating: entry.rating || undefined,
             dateWatched: entry.watchedDate || undefined,
             views: entry.rewatch ? 2 : 1,
@@ -335,6 +449,13 @@
           } catch (sumErr) {}
           createdCount += 1;
           latestWorkflowId = workflow.id;
+          entrySucceeded = true;
+          if (workflow.watched) {
+            watchedList.push(workflow.watched);
+            watchlist = watchlist.filter(
+              (row) => row.film_id !== workflow.watched.film_id,
+            );
+          }
         }
       } catch (creationError) {
         console.warn(
@@ -344,8 +465,13 @@
         );
       }
 
-      if (entry.pubDate) {
-        latestPubDate = entry.pubDate;
+      if (entrySucceeded) {
+        if (!hasFailure && entry.pubDate) {
+          latestPubDate = entry.pubDate;
+        }
+      } else {
+        failedCount += 1;
+        hasFailure = true;
       }
     }
 
@@ -362,6 +488,7 @@
     return {
       status: "synced",
       createdCount,
+      failedCount,
       latestWorkflowId,
     };
   };
