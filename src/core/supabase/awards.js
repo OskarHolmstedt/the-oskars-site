@@ -1,4 +1,4 @@
-/** @file Owns personal nominations, recipients, award reviews, and ballot exclusions. */
+/** @file Owns personal nominations, recipients, award reviews, annual shortlists, and ballot exclusions. */
 
 (function () {
   const PERSONAL_NOMINATION_SELECT =
@@ -204,6 +204,83 @@
       .from("award_pool_exclusions")
       .delete()
       .eq("year", Number(year));
+    if (error) throw error;
+  };
+
+  // Shortlist entries take the nomination shape, so credit rendering and
+  // nomination identity work on both.
+  function shortlistEntryFromRow({ recipients, ...row }) {
+    return {
+      ...row,
+      personal_nomination_recipients: (recipients || []).map(
+        (recipient_name) => ({ recipient_name }),
+      ),
+    };
+  }
+
+  /**
+   * Loads every category's shortlisted films for one annual ballot.
+   * @param {number|string} year Awards year.
+   * @returns {Promise<Object[]>} Nomination-shaped entries without a placement.
+   */
+  window.loadSupabaseAwardShortlist = async function (year) {
+    let ready = await window.ensureSupabaseClient();
+    if (!ready) throw new Error("Supabase not configured.");
+    let rows = await window.supabaseWorkspaceContext.fetchAllSupabaseRows(
+      (count) =>
+        ready.client
+          .from("award_shortlist")
+          .select(
+            "id, category, film_id, recipients, detail, films(id, tmdb_id, tmdb_tv_ref, title, year, poster_url)",
+            count ? { count: "exact" } : undefined,
+          )
+          .eq("year", Number(year))
+          .order("id"),
+    );
+    return rows.map(shortlistEntryFromRow);
+  };
+
+  /**
+   * Moves an annual nomination to its category's shortlist, closing the gap it
+   * leaves, through the atomic shortlist_personal_nomination RPC.
+   * @param {string} personalAwardId
+   * @param {string} category
+   * @param {number} placement
+   * @param {string} filmId
+   * @returns {Promise<Object>} The nomination-shaped entry, without its film.
+   */
+  window.shortlistSupabasePersonalNomination = async function (
+    personalAwardId,
+    category,
+    placement,
+    filmId,
+  ) {
+    let ready = await window.ensureSupabaseClient();
+    if (!ready) throw new Error("Supabase not configured.");
+    let { data, error } = await ready.client.rpc(
+      "shortlist_personal_nomination",
+      {
+        p_personal_award_id: personalAwardId,
+        p_category: category,
+        p_placement: placement,
+        p_film_id: filmId,
+      },
+    );
+    if (error) throw error;
+    return shortlistEntryFromRow(data);
+  };
+
+  /**
+   * Removes one entry from an annual shortlist.
+   * @param {string} entryId Shortlist entry UUID.
+   */
+  window.removeSupabaseAwardShortlistEntry = async function (entryId) {
+    let ready = await window.ensureSupabaseClient();
+    if (!ready) throw new Error("Supabase not configured.");
+    let { error } = await ready.client
+      .from("award_shortlist")
+      .delete()
+      .eq("id", entryId);
     if (error) throw error;
   };
 

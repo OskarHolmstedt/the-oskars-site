@@ -298,6 +298,7 @@
     ["ranking_pair_reviews", "*", ["scope", "film_id_a", "film_id_b"]],
     ["award_reviews", "*", ["year", "category"]],
     ["award_pool_exclusions", "*", ["year", "film_id"]],
+    ["award_shortlist", "*", ["id"]],
     ["collection_ballots", "*", ["id"]],
     ["entity_notes", "*", ["id"]],
     ["declined_official_watchlist_adds", "*", ["film_id"]],

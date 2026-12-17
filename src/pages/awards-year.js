@@ -19,9 +19,15 @@
  * Each pool card also has a global exclude button (⊗) that hides the film
  * from every category's pool at once for the session - useful when a film
  * is not a contender for any award that year. A separate restore control
- * returns globally hidden films to every category. Annual and collection
- * pools use title order; inherited period pools use chronological
- * subceremony solitaire stacks ordered by source placement.
+ * returns globally hidden films to every category.
+ *
+ * Removing an annual nominee moves it to that category's saved shortlist,
+ * with its recipients and detail, until it is nominated again or returned to
+ * the pool. Collection and period ballots hide removed nominees for the
+ * session instead.
+ *
+ * Annual and collection pools use title order; inherited period pools use
+ * chronological subceremony solitaire stacks ordered by source placement.
  *
  * Also drops tie support (two nominees sharing one placement) - confirmed
  * by reading the previous implementation in full that this page never sets
@@ -85,6 +91,8 @@
   let spreadScopeByCategory = new Map(); // category -> source scope expanded in Spread view
   let peekingCandidateKey = null; // touch-device peek state for stacked solitaire cards
   let globallyExcluded = new Set(); // Annual exclusions are restored from Supabase.
+  let hasShortlist = !isCollection && !isPeriod;
+  let shortlist = []; // Nomination-shaped films that almost made a category.
   let savingExclusions = false;
   const SOLITAIRE_VISIBLE_LIMIT = 6;
 
@@ -112,6 +120,38 @@
     return excludedFromPool.get(category) || new Set();
   }
 
+  // Acting and song categories can nominate one film several times, so there a
+  // shortlisted performance only matches a nominee with the same credit.
+  function isSameContender(category, shortlisted, nomination) {
+    if (!window.isMultiNomineeCategory?.(category))
+      return shortlisted.film_id === nomination.film_id;
+    return (
+      window.periodBallotNominationKey(category, shortlisted) ===
+      window.periodBallotNominationKey(category, nomination)
+    );
+  }
+
+  function shortlistFor(category, nominations) {
+    return shortlist
+      .filter(
+        (entry) =>
+          entry.category === category &&
+          !nominations.some((nomination) =>
+            isSameContender(category, entry, nomination),
+          ),
+      )
+      .sort((a, b) => compareFilmTitles(a.films || {}, b.films || {}));
+  }
+
+  function compareFilmTitles(a, b) {
+    return (
+      String(a.title || "").localeCompare(String(b.title || ""), undefined, {
+        sensitivity: "base",
+        numeric: true,
+      }) || String(a.id).localeCompare(String(b.id))
+    );
+  }
+
   function capacityFor(category) {
     return category === "Best Picture"
       ? CAPACITIES.picture
@@ -127,13 +167,7 @@
         : (workspace?.watched || [])
             .filter((row) => String(row.films?.year) === year)
             .map((row) => row.films)
-    ).sort(
-      (a, b) =>
-        String(a.title || "").localeCompare(String(b.title || ""), undefined, {
-          sensitivity: "base",
-          numeric: true,
-        }) || String(a.id).localeCompare(String(b.id)),
-    );
+    ).sort(compareFilmTitles);
   }
 
   function filmPrimaryCountry(film) {
@@ -463,17 +497,36 @@
     }
   }
 
-  function renderPoolCard(film, category, filterBadge, solitaireMeta) {
+  /**
+   * @param {Object} film
+   * @param {string} category
+   * @param {{filterBadge?: string|null, solitaireMeta?: {index: number, total: number, isPeeking: boolean}, shortlisted?: Object}} [options]
+   * @returns {string}
+   */
+  function renderPoolCard(
+    film,
+    category,
+    { filterBadge, solitaireMeta, shortlisted } = {},
+  ) {
     let knownCredits = candidateCreditOptions(film.id, category);
-    let creditHint = isPeriod
-      ? `<span class="setup-year-pool-credit">${renderCreditHtml(category, film.inheritedNomination)}</span>`
-      : knownCredits.length
-        ? `<span class="setup-year-pool-credit">${knownCredits.map((option) => `${escape(option.recipient)}${option.detail ? ` · ${escape(option.detail)}` : ""}`).join("<br>")}</span>`
+    let savedCredit = isPeriod ? film.inheritedNomination : shortlisted;
+    let creditHtml = savedCredit
+      ? renderCreditHtml(category, savedCredit)
+      : knownCredits
+          .map(
+            (option) =>
+              `${escape(option.recipient)}${option.detail ? ` · ${escape(option.detail)}` : ""}`,
+          )
+          .join("<br>");
+    let creditHint =
+      creditHtml || isPeriod
+        ? `<span class="setup-year-pool-credit">${creditHtml}</span>`
         : "";
     let filterBadgeHtml = filterBadge
       ? `<span class="setup-year-pool-filter-badge">${escape(filterBadge)}</span>`
       : "";
-    let isPending = inFlightNominees.has(`${category}\n${film.id}`);
+    let isPending =
+      shortlisted?.isSaving || inFlightNominees.has(`${category}\n${film.id}`);
     let pendingClass = isPending ? " is-pending" : "";
     let solitaireClass = solitaireMeta
       ? ` setup-year-solitaire-card${solitaireMeta.isPeeking ? " is-peeking" : ""}`
@@ -484,13 +537,15 @@
     let draggableAttr = isPending ? 'draggable="false"' : 'draggable="true"';
     let tabindexAttr = isPending ? 'tabindex="-1"' : 'tabindex="0"';
     let busyAttr = isPending ? ' aria-busy="true"' : "";
-    let cardActions = canEdit
-      ? `<div class="setup-year-card-actions">
+    let cardActions = shortlisted
+      ? `<div class="setup-year-card-actions"><button type="button" class="card-remove-button" aria-label="${escape(ui("Return {title} to the film pool", { title: film.title }))}" title="${escape(ui("Return to the film pool"))}" data-setup-shortlist-remove="${escape(shortlisted.id)}">×</button></div>`
+      : canEdit
+        ? `<div class="setup-year-card-actions">
       <button type="button" class="card-remove-button card-super-exclude-button" aria-label="Hide ${escape(film.title)} from all categories" title="Remove from all award pools" data-setup-pool-super-exclude="${escape(film.id)}"${savingExclusions ? " disabled" : ""}>⊗</button>
       <button type="button" class="card-remove-button" aria-label="Hide ${escape(film.title)} from this category" title="Not a contender - hide from this pool" data-setup-pool-exclude>×</button>
     </div>`
-      : "";
-    return `<article class="film-card setup-year-pool-card${filterBadge ? " is-filtered-out" : ""}${pendingClass}${solitaireClass}"${solitaireAttrs} ${draggableAttr} data-setup-award-film="${escape(film.id)}" data-setup-award-add="${escape(category)}" ${isPeriod ? `data-period-candidate="${escape(film.candidateKey)}"` : ""} ${tabindexAttr} role="button"${busyAttr}>
+        : "";
+    return `<article class="film-card setup-year-pool-card${filterBadge ? " is-filtered-out" : ""}${pendingClass}${solitaireClass}"${solitaireAttrs} ${draggableAttr} data-setup-award-film="${escape(film.id)}" data-setup-award-add="${escape(category)}" ${isPeriod ? `data-period-candidate="${escape(film.candidateKey)}"` : ""}${shortlisted ? `data-setup-shortlist-entry="${escape(shortlisted.id)}"` : ""} ${tabindexAttr} role="button"${busyAttr}>
       <span class="setup-year-pool-poster">${film.poster_url ? `<img src="${escape(film.poster_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${escape(String(film.title || "?").charAt(0))}</span>`}</span>
       <span class="setup-year-pool-title">${escape(film.title)}</span>
       ${personalFilmContextHtml(film.id)}
@@ -548,10 +603,12 @@
         let overflow = remaining.length - shown.length;
         let cardsHtml = shown
           .map((film, index) =>
-            renderPoolCard(film, category, null, {
-              index,
-              total: shown.length,
-              isPeeking: peekingCandidateKey === film.candidateKey,
+            renderPoolCard(film, category, {
+              solitaireMeta: {
+                index,
+                total: shown.length,
+                isPeeking: peekingCandidateKey === film.candidateKey,
+              },
             }),
           )
           .join("");
@@ -590,7 +647,10 @@
     let rankBadge = `<span class="setup-year-nominee-rank ${window.placementEmoji?.[nomination.placement] ? "is-medal" : "is-numeric"}" aria-label="Placement ${escape(nomination.placement)}">${escape(placementLabel)}</span>`;
     let poster = `<span class="setup-year-nominee-poster">${film.poster_url ? `<img src="${escape(film.poster_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${escape(String(film.title || "?").charAt(0))}</span>`}</span>`;
     let filmTitle = `<span class="setup-year-nominee-title">${escape(film.title || "Unknown film")}</span>${personalFilmContextHtml(nomination.film_id)}${nomineeSourceHtml(nomination, category)}`;
-    let removeButton = `<button type="button" class="card-remove-button" aria-label="Remove ${escape(film.title || "film")}" title="Remove" data-setup-award-remove data-setup-award-category="${escape(category)}" data-setup-award-film-id="${escape(film.id)}" data-setup-award-placement="${escape(nomination.placement)}">×</button>`;
+    let removeLabel = hasShortlist
+      ? ui("Move {title} to the shortlist", { title: film.title || "film" })
+      : `Remove ${film.title || "film"}`;
+    let removeButton = `<button type="button" class="card-remove-button" aria-label="${escape(removeLabel)}" title="${escape(hasShortlist ? ui("Move to the shortlist") : "Remove")}" data-setup-award-remove data-setup-award-category="${escape(category)}" data-setup-award-film-id="${escape(film.id)}" data-setup-award-placement="${escape(nomination.placement)}">×</button>`;
     if (!canEdit) removeButton = "";
     let isEditing = canEdit && editingNominee?.nominationId === nomination.id;
     if (isEditing) {
@@ -659,9 +719,10 @@
           ),
         )
       : null;
-    let nominatedIds = multiNominee
+    let shortlisted = canEdit ? shortlistFor(category, nominations) : [];
+    let chosenIds = multiNominee
       ? new Set()
-      : new Set(nominations.map((n) => n.film_id));
+      : new Set([...nominations, ...shortlisted].map((entry) => entry.film_id));
     let excludedIds = excludedFromPoolFor(category);
     // Films the user globally excluded (⊗ button) are hidden from every pool.
     let eligibleFilms = films.filter(
@@ -673,7 +734,7 @@
     );
     let pool = eligibleFilms.filter(
       (film) =>
-        !nominatedIds.has(film.id) &&
+        !chosenIds.has(film.id) &&
         !excludedIds.has(isPeriod ? film.candidateKey : film.id) &&
         categoryEligible(film, category),
     );
@@ -682,7 +743,7 @@
     // user toggles "Show N live-action films" (or equivalent).
     let filteredPool = eligibleFilms.filter(
       (film) =>
-        !nominatedIds.has(film.id) &&
+        !chosenIds.has(film.id) &&
         !excludedIds.has(isPeriod ? film.candidateKey : film.id) &&
         !categoryEligible(film, category),
     );
@@ -719,7 +780,7 @@
     let filteredPoolHtml =
       showRestCategories.has(category) && filteredPool.length
         ? `<div class="setup-year-filtered-pool">
-            <div class="film-grid setup-year-pool-grid setup-year-pool-grid--filtered">${filteredPool.map((film) => renderPoolCard(film, category, filterLabel(film, category))).join("")}</div>
+            <div class="film-grid setup-year-pool-grid setup-year-pool-grid--filtered">${filteredPool.map((film) => renderPoolCard(film, category, { filterBadge: filterLabel(film, category) })).join("")}</div>
           </div>`
         : "";
     let pendingStatus = isAutomatic ? renderPendingNomineeStatus(films) : "";
@@ -732,6 +793,10 @@
     let poolHeading = isPeriod
       ? `Eligible nominees from ${escape(ballotLabel)} · By ceremony &amp; rank`
       : `Eligible films from ${escape(ballotLabel)} · A–Z`;
+    let shortlistSection = shortlisted.length
+      ? `<div class="setup-pool-toolbar"><h4 class="setup-pool-heading">${escape(ui("Shortlist"))} · ${escape(shortlisted.length)}</h4></div>
+        <div class="film-grid setup-year-pool-grid setup-year-shortlist-grid">${shortlisted.map((entry) => renderPoolCard({ ...entry.films, id: entry.film_id }, category, { shortlisted: entry })).join("")}</div>`
+      : "";
     let poolSection = canEdit
       ? `<div class="setup-pool-toolbar"><h4 class="setup-pool-heading">${poolHeading}</h4>${poolActionsHtml ? `<div class="setup-pool-actions">${poolActionsHtml}</div>` : ""}</div>${poolHtml}${filteredPoolHtml}`
       : "";
@@ -744,6 +809,7 @@
       </div>
       ${canEdit ? fullNotice : ""}
       ${ballotActions}
+      ${shortlistSection}
       ${poolSection}`;
   }
 
@@ -873,8 +939,27 @@
     }
   }
 
-  function beginNominee(category, filmId, placement, candidateKey) {
+  function beginNominee(
+    category,
+    filmId,
+    placement,
+    candidateKey,
+    shortlistId,
+  ) {
     if (!canEdit || pendingNominee?.creditStatus) return;
+    let shortlisted = shortlist.find((entry) => entry.id === shortlistId);
+    if (shortlisted) {
+      addNominee(
+        category,
+        filmId,
+        placement,
+        shortlisted.personal_nomination_recipients.map(
+          (row) => row.recipient_name,
+        ),
+        shortlisted.detail,
+      );
+      return;
+    }
     if (isPeriod) {
       let candidate = periodSession.candidates.find(
         (film) =>
@@ -1037,6 +1122,13 @@
       setPendingNominee(null);
       if (recipient && !isPeriod)
         persistMatchedTmdbCredit(filmId, category, recipient);
+      await removeNominatedShortlistEntries(category, {
+        film_id: filmId,
+        detail,
+        personal_nomination_recipients: recipients.map((recipient_name) => ({
+          recipient_name,
+        })),
+      });
       await refreshProgress();
       renderTargeted([category]);
     } catch (error) {
@@ -1239,6 +1331,35 @@
     return (entry?.nominations.length || 0) + 1;
   }
 
+  // Matches only the contender just nominated: checking every nominee could
+  // drop an entry whose own removal is still being saved.
+  async function removeNominatedShortlistEntries(category, nomination) {
+    for (let entry of shortlist) {
+      if (
+        entry.category !== category ||
+        entry.isSaving ||
+        !isSameContender(category, entry, nomination)
+      )
+        continue;
+      await window.removeSupabaseAwardShortlistEntry(entry.id);
+      shortlist = shortlist.filter((other) => other !== entry);
+    }
+  }
+
+  async function removeShortlistEntry(entryId) {
+    let removed = shortlist.find((entry) => entry.id === entryId);
+    if (!canEdit || !removed || removed.isSaving) return;
+    shortlist = shortlist.filter((entry) => entry !== removed);
+    renderTargeted([removed.category]);
+    try {
+      await window.removeSupabaseAwardShortlistEntry(entryId);
+    } catch (error) {
+      shortlist = [...shortlist, removed];
+      renderTargeted([removed.category]);
+      alert(error.message || String(error));
+    }
+  }
+
   async function removeNominee(category, filmId, placement) {
     if (!canEdit) return;
     let numericPlacement = Number(placement);
@@ -1264,8 +1385,6 @@
     if (!isCollection && optimisticProgress) {
       progress = optimisticProgress;
     }
-    if (!excludedFromPool.has(category))
-      excludedFromPool.set(category, new Set());
     let removed = previousProgress?.categories
       ?.find((entry) => entry.category === category)
       ?.nominations.find(
@@ -1273,13 +1392,26 @@
           nomination.film_id === filmId &&
           Number(nomination.placement) === numericPlacement,
       );
-    excludedFromPool
-      .get(category)
-      .add(
-        isPeriod && removed
-          ? window.periodBallotNominationKey(category, removed)
-          : filmId,
-      );
+    let shortlisted = null;
+    if (hasShortlist) {
+      shortlisted = {
+        ...removed,
+        id: `saving-${removeKey}`,
+        category,
+        isSaving: true,
+      };
+      shortlist = [...shortlist, shortlisted];
+    } else {
+      if (!excludedFromPool.has(category))
+        excludedFromPool.set(category, new Set());
+      excludedFromPool
+        .get(category)
+        .add(
+          isPeriod && removed
+            ? window.periodBallotNominationKey(category, removed)
+            : filmId,
+        );
+    }
     setPendingNominee(null);
     editingNominee = null;
     renderTargeted([category]);
@@ -1294,12 +1426,26 @@
           placement: numericPlacement,
         });
       else {
-        await window.deleteSupabasePersonalNomination(
-          personalAwardId,
-          category,
-          numericPlacement,
-          filmId,
-        );
+        if (shortlisted) {
+          let saved = await window.shortlistSupabasePersonalNomination(
+            personalAwardId,
+            category,
+            numericPlacement,
+            filmId,
+          );
+          shortlist = [
+            ...shortlist.filter(
+              (entry) => entry !== shortlisted && entry.id !== saved.id,
+            ),
+            { ...saved, films: removed.films },
+          ];
+        } else
+          await window.deleteSupabasePersonalNomination(
+            personalAwardId,
+            category,
+            numericPlacement,
+            filmId,
+          );
         let categoryEntry = previousProgress?.categories?.find(
           (candidate) => candidate.category === category,
         );
@@ -1313,6 +1459,7 @@
     } catch (error) {
       if (!deletionPersisted) {
         progress = previousProgress;
+        shortlist = shortlist.filter((entry) => entry !== shortlisted);
         if (previousExcluded) excludedFromPool.set(category, previousExcluded);
         else excludedFromPool.delete(category);
         renderTargeted([category]);
@@ -1439,6 +1586,7 @@
     if (event.target.closest("a")) return;
     if (event.target.closest("[data-setup-pool-exclude]")) return;
     if (event.target.closest("[data-setup-pool-super-exclude]")) return;
+    if (event.target.closest("[data-setup-shortlist-remove]")) return;
     let addTarget = event.target.closest("[data-setup-award-add]");
     if (addTarget) {
       event.preventDefault();
@@ -1455,6 +1603,7 @@
         filmId,
         nextOpenPlacement(category),
         addTarget.dataset.periodCandidate,
+        addTarget.dataset.setupShortlistEntry,
       );
     }
   });
@@ -1650,6 +1799,14 @@
       return;
     }
 
+    let shortlistRemoveTarget = event.target.closest(
+      "[data-setup-shortlist-remove]",
+    );
+    if (shortlistRemoveTarget) {
+      removeShortlistEntry(shortlistRemoveTarget.dataset.setupShortlistRemove);
+      return;
+    }
+
     if (event.target.closest("[data-setup-pool-restore-all]")) {
       changeGlobalExclusions();
       return;
@@ -1772,7 +1929,13 @@
       addTarget.classList?.add("is-pending");
       addTarget.setAttribute?.("aria-busy", "true");
       addTarget.setAttribute?.("tabindex", "-1");
-      beginNominee(category, filmId, nextOpenPlacement(category), candidateKey);
+      beginNominee(
+        category,
+        filmId,
+        nextOpenPlacement(category),
+        candidateKey,
+        addTarget.dataset.setupShortlistEntry,
+      );
     }
   });
 
@@ -1820,6 +1983,7 @@
   let draggedFilmId = null;
   let draggedNominationId = null;
   let draggedCandidateKey = null;
+  let draggedShortlistId = null;
   container.addEventListener("dragstart", (event) => {
     if (!canEdit) return;
     let card = event.target.closest("[data-setup-award-film]");
@@ -1827,6 +1991,7 @@
     draggedFilmId = card.dataset.setupAwardFilm;
     draggedNominationId = card.dataset.setupAwardNominationId || null;
     draggedCandidateKey = card.dataset.periodCandidate || null;
+    draggedShortlistId = card.dataset.setupShortlistEntry || null;
     event.dataTransfer.effectAllowed = "move";
     if (event.dataTransfer) {
       try {
@@ -1862,6 +2027,7 @@
     let currentFilmId = draggedFilmId;
     let currentNominationId = draggedNominationId;
     let currentCandidateKey = draggedCandidateKey;
+    let currentShortlistId = draggedShortlistId;
     draggedFilmId = null;
     container
       .querySelectorAll?.(".dragging, .drop-target")
@@ -1878,7 +2044,9 @@
     let existing = entry?.nominations.find((nomination) =>
       currentNominationId
         ? nomination.id === currentNominationId
-        : !isPeriod && nomination.film_id === currentFilmId,
+        : !isPeriod &&
+          !currentShortlistId &&
+          nomination.film_id === currentFilmId,
     );
     if (existing) {
       moveNominee(
@@ -1899,7 +2067,13 @@
         card.setAttribute?.("aria-busy", "true");
         card.setAttribute?.("tabindex", "-1");
       }
-      beginNominee(category, currentFilmId, toPlacement, currentCandidateKey);
+      beginNominee(
+        category,
+        currentFilmId,
+        toPlacement,
+        currentCandidateKey,
+        currentShortlistId,
+      );
     }
   });
 
@@ -1935,7 +2109,7 @@
         document.title = `Build ${ballotLabel} awards · The Oskars`;
       } else await window.loadSupabaseWorkspace({ parts: ["watched"] });
       let filmIds = yearWatchedFilms().map((film) => film.id);
-      let [creditSource, , hiddenFilms] = await Promise.all([
+      let [creditSource, , hiddenFilms, savedShortlist] = await Promise.all([
         isPeriod
           ? { credits: [], nominations: [] }
           : window.loadSupabaseAwardCandidateCredits(filmIds),
@@ -1943,7 +2117,9 @@
         isCollection || isPeriod
           ? []
           : window.loadSupabaseAwardPoolExclusions(year),
+        hasShortlist ? window.loadSupabaseAwardShortlist(year) : [],
       ]);
+      shortlist = savedShortlist;
       globallyExcluded = new Set(hiddenFilms);
       candidateCreditIndex =
         window.buildAwardCandidateCreditIndex(creditSource);

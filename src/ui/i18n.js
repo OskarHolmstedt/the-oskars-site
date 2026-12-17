@@ -1327,6 +1327,15 @@
     "Ratings and film ranks could not be loaded. Reload to try again.": {
       sv: "Betyg och filmplaceringar kunde inte laddas. Ladda om för att försöka igen.",
     },
+    Shortlist: { sv: "Kortlista" },
+    "Move to the shortlist": { sv: "Flytta till kortlistan" },
+    "Move {title} to the shortlist": {
+      sv: "Flytta {title} till kortlistan",
+    },
+    "Return to the film pool": { sv: "Lägg tillbaka bland filmerna" },
+    "Return {title} to the film pool": {
+      sv: "Lägg tillbaka {title} bland filmerna",
+    },
     "Not in the current source pool": {
       sv: "Finns inte i den aktuella kandidatpoolen",
     },

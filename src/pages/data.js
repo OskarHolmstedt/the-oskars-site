@@ -66,6 +66,7 @@
       entityNotes,
       collectionBallots,
       awardPoolExclusions,
+      awardShortlist,
       watchlistOrderGroups,
       watchedOrderGroups,
     ] = await Promise.all([
@@ -107,6 +108,15 @@
       ),
       window.fetchAllSupabaseRows((count) =>
         client
+          .from("award_shortlist")
+          .select(
+            "year, category, film_id, recipients, detail",
+            count ? { count: "exact" } : undefined,
+          )
+          .order("id"),
+      ),
+      window.fetchAllSupabaseRows((count) =>
+        client
           .from("watchlist_order_groups")
           .select(
             "tier,kind,years,film_ids",
@@ -134,6 +144,7 @@
         entityNotes,
         collectionBallots,
         awardPoolExclusions,
+        awardShortlist,
         watchlistOrderGroups,
         watchedOrderGroups,
         googleSheetsSpreadsheetId:
@@ -287,7 +298,12 @@
       !Array.isArray(data.awardPoolExclusions)
     )
       throw new Error(ui("This is not a supported backup."));
-    for (let row of data.awardPoolExclusions || []) {
+    if (data.awardShortlist != null && !Array.isArray(data.awardShortlist))
+      throw new Error(ui("This is not a supported backup."));
+    for (let row of [
+      ...(data.awardPoolExclusions || []),
+      ...(data.awardShortlist || []),
+    ]) {
       if (
         !Number.isInteger(row?.year) ||
         row.year < 0 ||
@@ -296,6 +312,16 @@
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
           row.film_id,
         )
+      )
+        throw new Error(ui("This is not a supported backup."));
+    }
+    for (let row of data.awardShortlist || []) {
+      if (
+        typeof row.category !== "string" ||
+        !row.category ||
+        !Array.isArray(row.recipients) ||
+        row.recipients.some((name) => typeof name !== "string") ||
+        typeof row.detail !== "string"
       )
         throw new Error(ui("This is not a supported backup."));
     }
@@ -873,13 +899,14 @@
       id: "awards",
       label: "Awards",
       description:
-        "Deletes every personal award ballot, its nominations, reviewed status, and hidden annual candidate films.",
+        "Deletes every personal award ballot, its nominations, reviewed status, annual shortlists, and hidden annual candidate films.",
       opinion: true,
       async run(client) {
         await deleteAll(client, "personal_awards");
         await deleteAll(client, "award_reviews", "category");
         await deleteAll(client, "collection_ballots");
         await deleteAll(client, "award_pool_exclusions");
+        await deleteAll(client, "award_shortlist");
       },
     },
     {
