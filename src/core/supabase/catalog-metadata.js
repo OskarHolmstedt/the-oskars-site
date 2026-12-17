@@ -39,7 +39,7 @@
    * corrects it), it's skipped by future checks until something clears
    * that verification again.
    * @param {string} filmId
-   * @param {{title?: string, posterUrl?: string, year?: number, country?: string, primaryCountry?: string, runtimeMinutes?: number, tmdbId?: string|number|null, tvTmdbRef?: string, markVerified?: boolean, clearVerified?: boolean, directors?: (string|{tmdbId?: number|null, name: string, profilePath?: string|null})[], director?: string, medium?: string, screenplayType?: string|null, originalLanguage?: string}} fields
+   * @param {{title?: string, posterUrl?: string, year?: number, country?: string, primaryCountry?: string, runtimeMinutes?: number, tmdbId?: string|number|null, tvTmdbRef?: string, markVerified?: boolean, clearVerified?: boolean, directors?: (string|{tmdbId?: number|null, name: string, profilePath?: string|null})[], director?: string, medium?: string, screenplayType?: string|null, originalLanguage?: string, format?: string, mode?: string, madeForTv?: boolean, isPerformance?: boolean}} fields
    * @returns {Promise<void>}
    */
   window.setSupabaseFilmMetadata = async function (filmId, fields) {
@@ -76,6 +76,12 @@
       update.screenplay_type = fields.screenplayType;
     if (fields.originalLanguage != null)
       update.original_language = fields.originalLanguage;
+    if (fields.format != null) update.format = fields.format;
+    if (fields.mode != null) update.mode = fields.mode;
+    if (fields.madeForTv != null)
+      update.made_for_tv = Boolean(fields.madeForTv);
+    if (fields.isPerformance != null)
+      update.is_performance = Boolean(fields.isPerformance);
     if (Object.keys(update).length > 0) {
       let { error } = await ready.client
         .from("films")

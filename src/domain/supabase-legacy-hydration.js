@@ -113,6 +113,16 @@
         swedishTitle: film.swedish_title || "",
         medium: film.medium || "unknown",
         type: film.type || "",
+        format: film.format || undefined,
+        mode: film.mode || undefined,
+        madeForTv:
+          film.made_for_tv === undefined
+            ? undefined
+            : Boolean(film.made_for_tv),
+        isPerformance:
+          film.is_performance === undefined
+            ? undefined
+            : Boolean(film.is_performance),
         screenplayType: film.screenplay_type || "unknown",
         adaptationSource: film.adaptation_source || "",
         letterboxdUrl: film.letterboxd_url || "",
@@ -246,6 +256,14 @@
       adaptationSource: film.adaptation_source || "",
       swedishTitle: film.swedish_title || "",
       type: film.type || "",
+      format: film.format || undefined,
+      mode: film.mode || undefined,
+      madeForTv:
+        film.made_for_tv === undefined ? undefined : Boolean(film.made_for_tv),
+      isPerformance:
+        film.is_performance === undefined
+          ? undefined
+          : Boolean(film.is_performance),
       runtimeMinutes: film.runtime_minutes || null,
       letterboxdUrl: film.letterboxd_url || "",
       poster: film.poster_url
@@ -347,6 +365,10 @@
       originalLanguage: shared.originalLanguage,
       medium: shared.medium,
       type: shared.type || "",
+      format: shared.format,
+      mode: shared.mode,
+      madeForTv: shared.madeForTv,
+      isPerformance: shared.isPerformance,
       screenplayType: shared.screenplayType,
       runtimeMinutes: shared.runtimeMinutes,
       adaptationSource: shared.adaptationSource,

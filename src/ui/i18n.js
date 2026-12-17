@@ -2660,6 +2660,7 @@
     "Total nominations": { sv: "Totala nomineringar" },
     "Total wins": { sv: "Totala vinster" },
     Type: { sv: "Typ" },
+    Classification: { sv: "Klassificering" },
     "Try relaxing one or two filters.": {
       sv: "Prova att släppa ett eller två filter.",
     },

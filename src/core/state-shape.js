@@ -142,6 +142,10 @@
  * @property {string} [adaptationSource]
  * @property {string} [swedishTitle]
  * @property {string} [type] Ranked-list Type cell (usually "Film").
+ * @property {'feature'|'short'|'series'|'season'|'episode'} [format] Structural unit of the work.
+ * @property {'fiction'|'documentary'} [mode] Fiction vs documentary mode.
+ * @property {boolean} [madeForTv] Whether the work was made for television / broadcast.
+ * @property {boolean} [isPerformance] Whether the work is a filmed live performance.
  * @property {string} [platform] Viewing platform from the ranked list.
  * @property {number} [runtimeMinutes]
  * @property {string} [dateWatched] Canonical `YYYY-MM-DD`, '' or raw text.

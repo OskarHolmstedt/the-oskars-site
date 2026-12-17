@@ -611,6 +611,10 @@
       ],
       [ui("Type"), film.type ? metadataLabel(film.type) : ""],
       [
+        ui("Classification"),
+        window.formatFilmClassificationLabel?.(film) || "",
+      ],
+      [
         "TMDB",
         film.tmdbId ? `#${film.tmdbId}` : "",
         film.tmdbId

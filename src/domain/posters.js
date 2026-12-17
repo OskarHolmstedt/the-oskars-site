@@ -64,6 +64,71 @@ window.classifyTmdbFilmType = function (reference, details) {
   return "Film";
 };
 
+/**
+ * Classifies a TMDB work into the four orthogonal intrinsic film axes.
+ * @param {{mediaType?: string, season?: number|null, episode?: number|null}} reference Parsed TMDB reference.
+ * @param {Object} details TMDB movie/TV details payload.
+ * @returns {{format: 'feature'|'short'|'series'|'season'|'episode', mode: 'fiction'|'documentary', madeForTv: boolean, isPerformance: boolean}} Classification axes.
+ */
+window.classifyTmdbFilmAxes = function (reference, details) {
+  let genres = details?.genres || [];
+  let hasGenre = (name) =>
+    genres.some(
+      (genre) =>
+        String(genre?.name || "")
+          .trim()
+          .toLowerCase() === name,
+    );
+  let isTv = reference?.mediaType === "tv";
+  /** @type {'feature'|'short'|'series'|'season'|'episode'} */
+  let format = "feature";
+  if (isTv) {
+    if (reference?.episode != null) format = "episode";
+    else if (reference?.season != null) format = "season";
+    else format = "series";
+  } else {
+    let runtime = Number(details?.runtime) || 0;
+    if (runtime > 0 && runtime <= 40) format = "short";
+  }
+  /** @type {'fiction'|'documentary'} */
+  let mode = hasGenre("documentary") ? "documentary" : "fiction";
+  let madeForTv = isTv || hasGenre("tv movie");
+  return { format, mode, madeForTv, isPerformance: false };
+};
+
+/**
+ * Formats the four intrinsic classification axes into a concise human label.
+ * @param {{format?: string, mode?: string, madeForTv?: boolean, made_for_tv?: boolean, isPerformance?: boolean, is_performance?: boolean}|null} film Film-like record.
+ * @returns {string} Derived classification label, or empty string if axes are absent.
+ */
+window.formatFilmClassificationLabel = function (film) {
+  let format = String(film?.format || "")
+    .trim()
+    .toLowerCase();
+  if (!format) return "";
+  let isDoc =
+    String(film?.mode || "")
+      .trim()
+      .toLowerCase() === "documentary";
+  let isTv = Boolean(film?.madeForTv ?? film?.made_for_tv);
+  let isPerf = Boolean(film?.isPerformance ?? film?.is_performance);
+  if (isPerf) {
+    if (isDoc)
+      return isTv ? "TV Concert / Performance" : "Concert / Performance";
+    return isTv ? "TV Filmed Performance" : "Filmed Performance";
+  }
+  if (format === "series") return isDoc ? "TV Docuseries" : "TV Series";
+  if (format === "season") return isDoc ? "TV Docuseries Season" : "TV Season";
+  if (format === "episode")
+    return isDoc ? "TV Documentary Episode" : "TV Episode";
+  if (format === "short") {
+    if (isTv) return isDoc ? "TV Short Documentary" : "TV Short";
+    return isDoc ? "Short Documentary" : "Short";
+  }
+  if (isTv) return isDoc ? "TV Documentary" : "TV Film";
+  return isDoc ? "Documentary" : "Film";
+};
+
 /** Looks up TMDB metadata for a film. @param {FilmRecord} film Film. @param {Object} [options] Provider controls. @returns {Promise<Object|null>} Metadata. */
 window.lookupTmdbMovieMetadata = async function (film, options = {}) {
   if (!film?.title && !film?.tmdbId)
@@ -115,6 +180,7 @@ window.lookupTmdbMovieMetadata = async function (film, options = {}) {
         : "";
   return {
     ...window.extractTmdbFilmClassification(details),
+    ...window.classifyTmdbFilmAxes(reference, details),
     genre: (details.genres || [])
       .map((genre) => genre.name)
       .filter(Boolean)
@@ -239,6 +305,20 @@ window.setFilmTmdbMetadata = function (filmId, metadata, options = {}) {
       ((target.type || "Film") === "Film" || options.overwrite)
     )
       target.type = metadata.type;
+    if (metadata.format && (!target.format || options.overwrite))
+      target.format = metadata.format;
+    if (metadata.mode && (!target.mode || options.overwrite))
+      target.mode = metadata.mode;
+    if (
+      metadata.madeForTv !== undefined &&
+      (target.madeForTv === undefined || options.overwrite)
+    )
+      target.madeForTv = Boolean(metadata.madeForTv);
+    if (
+      metadata.isPerformance !== undefined &&
+      (target.isPerformance === undefined || options.overwrite)
+    )
+      target.isPerformance = Boolean(metadata.isPerformance);
     window.normalizeFilmMetadata?.(target);
   }
   storedWatchedFilmSources(filmId, film).forEach(applyMetadata);

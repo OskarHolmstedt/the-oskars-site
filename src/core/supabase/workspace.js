@@ -2,10 +2,10 @@
 
 (function () {
   const WATCHED_SELECT =
-    "id, film_id, ranking_is_stashed, rewatch_is_stashed, position, ranking_group_id, ranking_group_title, suppress_all_time_rank, rating, rating_modifier, date_watched, review, want_to_rewatch, rewatch_tier, rewatch_tier_modifier, rewatch_position, platform, views, updated_at, films(id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, primary_country, medium, type, screenplay_type, original_language)";
+    "id, film_id, ranking_is_stashed, rewatch_is_stashed, position, ranking_group_id, ranking_group_title, suppress_all_time_rank, rating, rating_modifier, date_watched, review, want_to_rewatch, rewatch_tier, rewatch_tier_modifier, rewatch_position, platform, views, updated_at, films(id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, primary_country, medium, type, format, mode, made_for_tv, is_performance, screenplay_type, original_language)";
 
   const WATCHLIST_SELECT =
-    "id, film_id, tier, tier_modifier, position, reason, is_stashed, updated_at, films(id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, medium, type)";
+    "id, film_id, tier, tier_modifier, position, reason, is_stashed, updated_at, films(id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, medium, type, format, mode, made_for_tv, is_performance)";
 
   let workspaceState = null;
 
@@ -282,7 +282,7 @@
   // director lookups can use it instead of re-deriving identity from the
   // name string client-side.
   const LEGACY_HYDRATION_FILM_FIELDS =
-    "id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, primary_country, medium, type, screenplay_type, adaptation_source, swedish_title, letterboxd_url, credits(role, uncredited, people(id, name)), film_tags(tags(name)), film_franchises(franchises(id, name, parent_id))";
+    "id, tmdb_id, tmdb_tv_ref, title, year, poster_url, runtime_minutes, country, primary_country, medium, type, format, mode, made_for_tv, is_performance, screenplay_type, adaptation_source, swedish_title, letterboxd_url, credits(role, uncredited, people(id, name)), film_tags(tags(name)), film_franchises(franchises(id, name, parent_id))";
 
   /**
    * The independently fetchable parts of the signed-in user's archive, in the
