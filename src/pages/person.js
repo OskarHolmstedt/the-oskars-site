@@ -74,24 +74,7 @@
         : requestedCollectionView === "official-awards"
           ? "official-awards"
           : "films";
-  let requestedMilestones =
-    window.pageQueryParam("milestones") || window.pageQueryParam("milestone");
-  let activeMilestones = new Set([
-    "essentialist",
-    "completionist",
-    "sycophant",
-  ]);
-  if (requestedMilestones) {
-    let parts = requestedMilestones
-      .split(",")
-      .map((s) => s.trim().toLowerCase());
-    let valid = parts.filter((s) =>
-      ["essentialist", "completionist", "sycophant"].includes(s),
-    );
-    if (valid.length > 0 && valid.length < 3) {
-      activeMilestones = new Set(valid);
-    }
-  }
+  let guideFilter = window.guideFilterFromUrl();
   let chronologyOrder =
     window.pageQueryParam("order") === "desc" ? "desc" : "asc";
   let sections = window.sectionsViewMode();
@@ -122,11 +105,7 @@
     if (collectionPageView && collectionPageView !== "films") {
       parts.push(`collection-view=${encodeURIComponent(collectionPageView)}`);
     }
-    if (activeMilestones.size > 0 && activeMilestones.size < 3) {
-      parts.push(
-        `milestones=${encodeURIComponent([...activeMilestones].join(","))}`,
-      );
-    }
+    if (guideFilter.size) parts.push(window.guideFilterQuery(guideFilter));
     if (personAwardsView === "progression") parts.push("awards=progression");
     if (sort === "director-rank") parts.push("sort=director-rank");
     else if (sort === "local-rank") parts.push("sort=local-rank");
@@ -459,32 +438,13 @@
       void ensureCollectionBallot();
       return;
     }
-    let filterBtn = event.target.closest("[data-milestone-filter]");
+    let filterBtn = event.target.closest("[data-guide-filter]");
     if (filterBtn) {
       event.preventDefault();
-      let target = filterBtn.dataset.milestoneFilter;
-      if (target === "all") {
-        activeMilestones = new Set([
-          "essentialist",
-          "completionist",
-          "sycophant",
-        ]);
-      } else {
-        if (activeMilestones.size === 3) {
-          activeMilestones = new Set([target]);
-        } else if (activeMilestones.has(target)) {
-          activeMilestones.delete(target);
-          if (activeMilestones.size === 0) {
-            activeMilestones = new Set([
-              "essentialist",
-              "completionist",
-              "sycophant",
-            ]);
-          }
-        } else {
-          activeMilestones.add(target);
-        }
-      }
+      guideFilter = window.toggleGuideFilter(
+        guideFilter,
+        filterBtn.dataset.guideFilter,
+      );
       let url = new URL(personViewUrl(), window.location.href);
       window.history.replaceState?.(null, "", url.href);
       render();
@@ -569,41 +529,42 @@
         )
       : null;
 
-    function isMilestoneVisible(filmTier) {
-      if (!collectionTrophy) return true;
-      if (!filmTier) return activeMilestones.size === 3;
-      return activeMilestones.has(filmTier);
+    if (!collectionTrophy) guideFilter = new Set();
+
+    /** @param {FilmRecord|WatchlistItem} film */
+    function guideFilmId(film) {
+      return film.supabaseFilmId || film.id;
     }
 
-    function personMilestoneFiltersHtml() {
-      if (!collectionTrophy || !collectionTrophy.tiers) return "";
-      let isAll = activeMilestones.size === 3;
-      let essentialCount =
-        collectionTrophy.tiers.essentialist?.films?.length || 0;
-      let canonCount =
-        collectionTrophy.tiers.completionist?.tierOnlyFilms?.length || 0;
-      let expandedCount =
-        collectionTrophy.tiers.sycophant?.tierOnlyFilms?.length || 0;
-      let totalCount = essentialCount + canonCount + expandedCount;
+    function isGuideVisible(film) {
+      return window.matchesGuideFilter(
+        collectionTrophy,
+        guideFilter,
+        guideFilmId(film),
+      );
+    }
 
-      return `<div class="person-milestone-filters" role="group" aria-label="${personPageEscape(ui("Milestone filter"))}">
-        <button type="button" class="milestone-filter-pill${isAll ? " is-active" : ""}" data-milestone-filter="all" aria-pressed="${String(isAll)}">
-          ${personPageEscape(ui("All"))} <span class="filter-count">(${totalCount})</span>
-        </button>
-        <button type="button" class="milestone-filter-pill${activeMilestones.has("essentialist") && !isAll ? " is-active" : ""}" data-milestone-filter="essentialist" aria-pressed="${String(activeMilestones.has("essentialist"))}">
-          <span aria-hidden="true">🥉</span> ${personPageEscape(ui("Essential"))} <span class="filter-count">(${essentialCount})</span>
-        </button>
-        <button type="button" class="milestone-filter-pill${activeMilestones.has("completionist") && !isAll ? " is-active" : ""}" data-milestone-filter="completionist" aria-pressed="${String(activeMilestones.has("completionist"))}">
-          <span aria-hidden="true">🥈</span> ${personPageEscape(ui("Canon"))} <span class="filter-count">(${canonCount})</span>
-        </button>
-        ${
-          expandedCount > 0
-            ? `<button type="button" class="milestone-filter-pill${activeMilestones.has("sycophant") && !isAll ? " is-active" : ""}" data-milestone-filter="sycophant" aria-pressed="${String(activeMilestones.has("sycophant"))}">
-          <span aria-hidden="true">🥇</span> ${personPageEscape(ui("Expanded"))} <span class="filter-count">(${expandedCount})</span>
-        </button>`
-            : ""
-        }
-      </div>`;
+    function guideTag(film) {
+      return window.renderGuideTag(collectionTrophy, guideFilmId(film));
+    }
+
+    function guideTagCell(film) {
+      return collectionTrophy
+        ? `<td class="film-guide-cell">${guideTag(film)}</td>`
+        : "";
+    }
+
+    function personGuideFiltersHtml() {
+      return window.renderGuideFilters(
+        collectionTrophy,
+        guideFilter,
+        [
+          ...unsortedFilms,
+          ...otherWatched,
+          ...unseenFilms,
+          ...watchlistItems,
+        ].map(guideFilmId),
+      );
     }
     let requestedFilmographySort = window.pageQueryParam("sort");
     filmographySort =
@@ -641,24 +602,8 @@
             (Number(left.year || 0) - Number(right.year || 0)) ||
           window.compareEnglishTitles(left.title, right.title),
       );
-    let filteredOtherWatched = otherWatched.filter((film) => {
-      let otherTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
-      return isMilestoneVisible(otherTier);
-    });
-    let filteredUnseenFilms = unseenFilms.filter((film) => {
-      let unseenTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
-      return isMilestoneVisible(unseenTier);
-    });
+    let filteredOtherWatched = otherWatched.filter(isGuideVisible);
+    let filteredUnseenFilms = unseenFilms.filter(isGuideVisible);
     let ratingStatistics =
       person.ratingStatistics ||
       window.collectionRatingStatistics(unsortedFilms);
@@ -754,12 +699,6 @@
 
     function personFilmRow(film, index = 0) {
       let credit = filmCredit(film);
-      let filmTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
       let attributes = window.renderOrderEditItemAttributes(
         {
           enabled: localRankEditMode,
@@ -779,7 +718,7 @@
         allTimeRank: true,
       })}
       <td class="film-people-cell">${personPageEscape(credit.professions.join(", "))}${credit.detailHtml ? `<span class="leaderboard-meta">${credit.detailHtml}</span>` : ""}</td>
-      ${collectionTrophy ? `<td class="film-milestone-cell">${filmTier ? window.renderCollectionTierBadge(filmTier) : "—"}</td>` : ""}
+      ${guideTagCell(film)}
       ${window.renderRatingTierCell({ film }, { escape: personPageEscape })}
       ${personRewatchTierCell(film)}
     </tr>`;
@@ -787,15 +726,6 @@
 
     function personFilmCard(film, index = 0) {
       let credit = filmCredit(film);
-      let filmTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
-      let tierBadgeHtml = filmTier
-        ? ` ${window.renderCollectionTierBadge(filmTier)}`
-        : "";
       return window.renderSharedFilmCard(film, {
         classes: [
           "person-film-card",
@@ -816,42 +746,27 @@
               : null,
         showYear: true,
         escape: personPageEscape,
-        bodyHtml: `<div class="person-film-credit">${personPageEscape(credit.professions.join(", "))}${tierBadgeHtml}${credit.detailHtml ? `<span>${credit.detailHtml}</span>` : ""}</div>`,
+        bodyHtml: `<div class="person-film-credit">${personPageEscape(credit.professions.join(", "))} ${guideTag(film)}${credit.detailHtml ? `<span>${credit.detailHtml}</span>` : ""}</div>`,
       });
     }
 
     function personOtherWatchedRow(film) {
-      let otherTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
       return `<tr>
       <td><a class="period-link" href="${personPageEscape(`${window.periodPageUrl("year", film.year)}&view=other`)}">${personPageEscape(film.year || "")}</a></td>
       ${window.renderFilmIdentityCell(film, { escape: personPageEscape })}
       <td class="film-people-cell">${personPageEscape(film.type || ui("Other"))}</td>
-      ${collectionTrophy ? `<td class="film-milestone-cell">${otherTier ? window.renderCollectionTierBadge(otherTier) : "—"}</td>` : ""}
+      ${guideTagCell(film)}
       ${window.renderRatingTierCell({ film }, { escape: personPageEscape })}
       ${personRewatchTierCell(film)}
     </tr>`;
     }
 
     function personOtherWatchedCard(film) {
-      let otherTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
-      let otherTierBadge = otherTier
-        ? ` ${window.renderCollectionTierBadge(otherTier)}`
-        : "";
       return window.renderSharedFilmCard(film, {
         classes: ["person-film-card", "other-watched-card"],
         showYear: true,
         escape: personPageEscape,
-        bodyHtml: `<div class="person-film-credit">${personPageEscape(film.type || ui("Other"))}${otherTierBadge}</div>`,
+        bodyHtml: `<div class="person-film-credit">${personPageEscape(film.type || ui("Other"))} ${guideTag(film)}</div>`,
       });
     }
 
@@ -859,52 +774,29 @@
     // the viewer hasn't watched, other-watched, or watchlisted - no
     // rating/type cell, since there's no personal record to show one from.
     function personUnseenRow(film) {
-      let unseenTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
       return `<tr>
       <td><a class="period-link" href="${personPageEscape(`${window.periodPageUrl("year", film.year)}&view=shared`)}">${personPageEscape(film.year || "")}</a></td>
       ${window.renderFilmIdentityCell(film, { escape: personPageEscape })}
-      ${collectionTrophy ? `<td class="film-milestone-cell">${unseenTier ? window.renderCollectionTierBadge(unseenTier) : "—"}</td>` : ""}
+      ${guideTagCell(film)}
       ${canEdit ? `<td>${personCollectionAction("watchlist", film.supabaseFilmId || film.id, false)}</td>` : ""}
     </tr>`;
     }
 
     function personUnseenCard(film) {
-      let unseenTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            film.supabaseFilmId || film.id,
-          )
-        : null;
-      let tierBadgeHtml = unseenTier
-        ? window.renderCollectionTierBadge(unseenTier)
-        : "";
+      let tagHtml = guideTag(film);
       return window.renderSharedFilmCard(film, {
         classes: ["person-film-card", "unseen-card"],
         showYear: true,
         rating: false,
         escape: personPageEscape,
-        bodyHtml: tierBadgeHtml
-          ? `<div class="person-film-credit">${tierBadgeHtml}</div>`
+        bodyHtml: tagHtml
+          ? `<div class="person-film-credit">${tagHtml}</div>`
           : "",
       });
     }
 
     function personWatchlistCard(item, index = 0) {
       let film = window.watchlistFilmLike(item);
-      let filmTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            item.supabaseFilmId || item.id,
-          )
-        : null;
-      let tierBadgeHtml = filmTier
-        ? ` ${window.renderCollectionTierBadge(filmTier)}`
-        : "";
       return window.renderSharedFilmCard(film, {
         classes: [
           "person-film-card",
@@ -928,18 +820,12 @@
           ? `<span class="watchlist-tier tier-${personPageEscape(item.tier.toLowerCase())}">${personPageEscape(window.renderTierWithModifier(item.tier, item.tier_modifier || item.tierModifier))}</span>`
           : "",
         titleHtml: `<a class="table-film-link" href="${personPageEscape(window.filmPageUrl(item.supabaseFilmId))}">${personPageEscape(item.title)}</a>`,
-        bodyHtml: `<div class="watchlist-card-actions"><span>${personPageEscape(ui("Watchlist"))}</span>${tierBadgeHtml}</div>`,
+        bodyHtml: `<div class="watchlist-card-actions"><span>${personPageEscape(ui("Watchlist"))}</span> ${guideTag(item)}</div>`,
       });
     }
 
     function personWatchlistRow(item, index = 0) {
       let film = window.watchlistFilmLike(item);
-      let filmTier = collectionTrophy
-        ? window.getCollectionFilmTier(
-            collectionTrophy,
-            item.supabaseFilmId || item.id,
-          )
-        : null;
       let attributes = window.renderOrderEditItemAttributes(
         {
           enabled: watchlistOrderEditMode,
@@ -973,7 +859,7 @@
         href: window.filmPageUrl(item.supabaseFilmId),
       })}
       <td class="film-people-cell">${personPageEscape(ui("Watchlist"))}</td>
-      ${collectionTrophy ? `<td class="film-milestone-cell">${filmTier ? window.renderCollectionTierBadge(filmTier) : "—"}</td>` : ""}
+      ${guideTagCell(item)}
       ${window.renderRatingTierCell({ item }, { escape: personPageEscape, editHtml: `${tierHtml} ${personCollectionAction("watchlist", item.id, true)}` })}
       ${combinedView ? '<td class="rating-tier-cell">—</td>' : ""}
     </tr>`;
@@ -1039,15 +925,9 @@
           ...watchlistItems.map((item) => ({ item })),
         ].sort(personCombinedCompare)
       : [];
-    let filteredCombinedRecords = combinedRecords.filter((record) => {
-      let filmId = record.film
-        ? record.film.supabaseFilmId || record.film.id
-        : record.item.supabaseFilmId || record.item.id;
-      let filmTier = collectionTrophy
-        ? window.getCollectionFilmTier(collectionTrophy, filmId)
-        : null;
-      return isMilestoneVisible(filmTier);
-    });
+    let filteredCombinedRecords = combinedRecords.filter((record) =>
+      isGuideVisible(record.film || record.item),
+    );
     let combinedRows = filteredCombinedRecords
       .map((record) =>
         record.film
@@ -1477,15 +1357,7 @@
       : "";
 
     function personFilmographyFilmsHtml() {
-      let visibleFilms = films.filter((film) => {
-        let filmTier = collectionTrophy
-          ? window.getCollectionFilmTier(
-              collectionTrophy,
-              film.supabaseFilmId || film.id,
-            )
-          : null;
-        return isMilestoneVisible(filmTier);
-      });
+      let visibleFilms = films.filter(isGuideVisible);
       let filmRows = visibleFilms
         .map((film, index) => personFilmRow(film, index))
         .join("");
@@ -1502,15 +1374,15 @@
           ? 1
           : 0) +
         (collectionTrophy ? 1 : 0);
-      let emptyRowsHtml = `<tr><td colspan="${colSpan}" class="detail-empty">${personPageEscape(ui("No films match this milestone filter."))}</td></tr>`;
-      let emptyCardsHtml = `<p class="detail-empty">${personPageEscape(ui("No films match this milestone filter."))}</p>`;
+      let emptyRowsHtml = `<tr><td colspan="${colSpan}" class="detail-empty">${personPageEscape(ui("No films match this guide filter."))}</td></tr>`;
+      let emptyCardsHtml = `<p class="detail-empty">${personPageEscape(ui("No films match this guide filter."))}</p>`;
       let rowsContent = combinedView
         ? filteredCombinedRecords.length
           ? combinedRows
           : emptyRowsHtml
         : visibleFilms.length
           ? filmRows
-          : activeMilestones.size < 3
+          : guideFilter.size
             ? emptyRowsHtml
             : "";
       let cardsContent = combinedView
@@ -1519,11 +1391,11 @@
           : emptyCardsHtml
         : visibleFilms.length
           ? filmCards
-          : activeMilestones.size < 3
+          : guideFilter.size
             ? emptyCardsHtml
             : `<p>${personPageEscape(ui("No films"))}</p>`;
 
-      return `${localRankControls}<div data-person-filmography="list" ${filmographyView === "list" ? "" : "hidden"}><div class="leaderboard-wrap"><table class="leaderboard"><thead><tr>${filmographySort === "director-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}${filmographySort === "local-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}<th>${personPageEscape(ui("Year"))}</th><th>${personPageEscape(ui("Film"))}</th><th>${personPageEscape(ui("Credit"))}</th>${collectionTrophy ? `<th>${personPageEscape(ui("Milestone"))}</th>` : ""}<th>${combinedView ? `${personPageEscape(ui("Rating"))} / ${personPageEscape(ui("Tier"))}` : personPageEscape(ui("Rating"))}</th><th>${personPageEscape(ui("Rewatch tier"))}</th></tr></thead><tbody>${rowsContent}</tbody></table></div></div><div data-person-filmography="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${cardsContent}</div></div>`;
+      return `${localRankControls}<div data-person-filmography="list" ${filmographyView === "list" ? "" : "hidden"}><div class="leaderboard-wrap"><table class="leaderboard"><thead><tr>${filmographySort === "director-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}${filmographySort === "local-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}<th>${personPageEscape(ui("Year"))}</th><th>${personPageEscape(ui("Film"))}</th><th>${personPageEscape(ui("Credit"))}</th>${collectionTrophy ? `<th>${personPageEscape(ui("Guide"))}</th>` : ""}<th>${combinedView ? `${personPageEscape(ui("Rating"))} / ${personPageEscape(ui("Tier"))}` : personPageEscape(ui("Rating"))}</th><th>${personPageEscape(ui("Rewatch tier"))}</th></tr></thead><tbody>${rowsContent}</tbody></table></div></div><div data-person-filmography="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${cardsContent}</div></div>`;
     }
     function renderPersonFilmographyFilms() {
       let section = container.querySelector("[data-person-filmography-films]");
@@ -1536,15 +1408,7 @@
       let finishWatchlistRender =
         window.startOskarsPerformance?.("person:watchlist");
       refreshPersonWatchlistItems();
-      let filteredWatchlistItems = watchlistItems.filter((item) => {
-        let filmTier = collectionTrophy
-          ? window.getCollectionFilmTier(
-              collectionTrophy,
-              item.supabaseFilmId || item.id,
-            )
-          : null;
-        return isMilestoneVisible(filmTier);
-      });
+      let filteredWatchlistItems = watchlistItems.filter(isGuideVisible);
       let rows = filteredWatchlistItems
         .map((item, index) => personWatchlistRow(item, index))
         .join("");
@@ -1552,11 +1416,11 @@
         .map((item, index) => personWatchlistCard(item, index))
         .join("");
       let orderControls =
-        canEdit && activeMilestones.size === 3
+        canEdit && !guideFilter.size
           ? `<div class="period-edit-controls"><button type="button" class="sort-order-button" data-person-watchlist-order-edit-toggle${busy ? " disabled" : ""}>${personPageEscape(ui(watchlistOrderEditMode ? "Finish order" : "Reorder"))}</button>${watchlistOrderEditMode ? `<span>${personPageEscape(ui("Edits global watchlist order inside the same interest tier only."))}</span>` : ""}</div>`
           : "";
       let bulkTierControls =
-        canEdit && activeMilestones.size === 3
+        canEdit && !guideFilter.size
           ? `<div class="period-edit-controls">${window.renderSupabaseWatchlistBulkTierControl({ count: watchlistItems.length, busy, escape: personPageEscape })}</div>`
           : "";
       let colSpan =
@@ -1565,11 +1429,11 @@
         (collectionTrophy ? 1 : 0);
       let rowsContent =
         rows ||
-        `<tr><td colspan="${colSpan}" class="detail-empty">${personPageEscape(ui("No watchlist films match this milestone filter."))}</td></tr>`;
+        `<tr><td colspan="${colSpan}" class="detail-empty">${personPageEscape(ui("No watchlist films match this guide filter."))}</td></tr>`;
       let cardsContent =
         cards ||
-        `<p class="detail-empty">${personPageEscape(ui("No watchlist films match this milestone filter."))}</p>`;
-      let html = `<h3 id="person-watchlist" class="person-filmography-subheading">${personPageEscape(ui("Watchlist"))}</h3>${window.renderDetailStats({ itemsHtml: `<span><b>${filteredWatchlistItems.length}</b> ${personPageEscape(ui("Unwatched"))}</span>${directorProgress ? `<span><b>${directorProgress.percent}%</b> ${personPageEscape(ui("Complete (known films)"))}</span>` : ""}` })}${directorProgress ? `<div class="project-progress-meter project-progress-meter--detail" aria-label="${personPageEscape(ui("{percent} percent complete", { percent: directorProgress.percent }))}"><span style="width:${personPageEscape(directorProgress.percent)}%"></span></div>` : ""}${bulkTierControls}${orderControls}<div data-person-watchlist="list" ${filmographyView === "list" ? "" : "hidden"}><div class="leaderboard-wrap"><table class="leaderboard"><thead><tr>${filmographySort === "director-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}<th>${personPageEscape(ui("Year"))}</th><th>${personPageEscape(ui("Film"))}</th><th>${personPageEscape(ui("Credit"))}</th>${collectionTrophy ? `<th>${personPageEscape(ui("Milestone"))}</th>` : ""}<th>${personPageEscape(ui("Tier"))}</th></tr></thead><tbody>${rowsContent}</tbody></table></div></div><div data-person-watchlist="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${cardsContent}</div></div>`;
+        `<p class="detail-empty">${personPageEscape(ui("No watchlist films match this guide filter."))}</p>`;
+      let html = `<h3 id="person-watchlist" class="person-filmography-subheading">${personPageEscape(ui("Watchlist"))}</h3>${window.renderDetailStats({ itemsHtml: `<span><b>${filteredWatchlistItems.length}</b> ${personPageEscape(ui("Unwatched"))}</span>${directorProgress ? `<span><b>${directorProgress.percent}%</b> ${personPageEscape(ui("Complete (known films)"))}</span>` : ""}` })}${directorProgress ? `<div class="project-progress-meter project-progress-meter--detail" aria-label="${personPageEscape(ui("{percent} percent complete", { percent: directorProgress.percent }))}"><span style="width:${personPageEscape(directorProgress.percent)}%"></span></div>` : ""}${bulkTierControls}${orderControls}<div data-person-watchlist="list" ${filmographyView === "list" ? "" : "hidden"}><div class="leaderboard-wrap"><table class="leaderboard"><thead><tr>${filmographySort === "director-rank" ? `<th>${personPageEscape(ui("Rank"))}</th>` : ""}<th>${personPageEscape(ui("Year"))}</th><th>${personPageEscape(ui("Film"))}</th><th>${personPageEscape(ui("Credit"))}</th>${collectionTrophy ? `<th>${personPageEscape(ui("Guide"))}</th>` : ""}<th>${personPageEscape(ui("Tier"))}</th></tr></thead><tbody>${rowsContent}</tbody></table></div></div><div data-person-watchlist="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${cardsContent}</div></div>`;
       finishWatchlistRender?.(
         `${filteredWatchlistItems.length} items, ${filmographyView}, ${watchlistOrderEditMode ? "editing" : "read-only"}`,
       );
@@ -1617,7 +1481,7 @@
     ${collectionViewControlsHtml()}
   <div data-collection-page-view="films" ${collectionPageView === "films" ? "" : "hidden"}>
   <h2 id="person-filmography">${personPageEscape(ui("Filmography"))}</h2>
-  <div class="person-filmography-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${personMilestoneFiltersHtml()}${personSortAxisControl}${window.renderChronologyControl({ order: chronologyOrder, href: personViewUrl(chronologyOrder === "asc" ? "desc" : "asc", personReverseTargetSort), ascLabel: reverseLabel, descLabel: reverseLabel, title: ui("Reverse current order"), escape: personPageEscape, iconOnly: true })}${window.renderShuffleControl({ href: personViewUrl(chronologyOrder, "shuffle", filmographyView, window.freshShuffleSeed()), escape: personPageEscape, label: ui("Shuffle") })}${watchlistItems.length ? window.renderCombinedSectionsControl({ combined: combinedView, href: personViewUrl(chronologyOrder, filmographySort, filmographyView, filmographySeed, combinedView ? "split" : "combined"), escape: personPageEscape }) : ""}${personSortNote}</div>${window.renderFilmViewToggle(
+  <div class="person-filmography-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${personGuideFiltersHtml()}${personSortAxisControl}${window.renderChronologyControl({ order: chronologyOrder, href: personViewUrl(chronologyOrder === "asc" ? "desc" : "asc", personReverseTargetSort), ascLabel: reverseLabel, descLabel: reverseLabel, title: ui("Reverse current order"), escape: personPageEscape, iconOnly: true })}${window.renderShuffleControl({ href: personViewUrl(chronologyOrder, "shuffle", filmographyView, window.freshShuffleSeed()), escape: personPageEscape, label: ui("Shuffle") })}${watchlistItems.length ? window.renderCombinedSectionsControl({ combined: combinedView, href: personViewUrl(chronologyOrder, filmographySort, filmographyView, filmographySeed, combinedView ? "split" : "combined"), escape: personPageEscape }) : ""}${personSortNote}</div>${window.renderFilmViewToggle(
     {
       view: filmographyView,
       listUrl: personViewUrl(chronologyOrder, filmographySort, "list"),
@@ -1629,8 +1493,8 @@
   )}</div>
   ${!combinedView ? `<h3 id="person-watched" class="person-filmography-subheading">${personPageEscape(ui("Watched"))}</h3>` : ""}
   <section data-person-filmography-films>${personFilmographyFilmsHtml()}</section>
-  ${filteredOtherWatched.length && filmographySort !== "local-rank" ? `<section class="person-other-watched"><h3 class="person-filmography-subheading">${personPageEscape(ui("Shorts, docs & TV"))}</h3><p class="section-description">${personPageEscape(ui("Shorts, specials, and standalone works watched outside the main award competition."))}</p><div data-person-other-watched="list" ${filmographyView === "list" ? "" : "hidden"}>${window.renderLeaderboardTable({ headers: [ui("Year"), ui("Title"), ui("Type"), ...(collectionTrophy ? [ui("Milestone")] : []), ui("Rating"), ui("Rewatch tier")].map(personPageEscape), rows: filteredOtherWatched.map(personOtherWatchedRow).join("") })}</div><div data-person-other-watched="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${filteredOtherWatched.map(personOtherWatchedCard).join("")}</div></div></section>` : ""}
-  ${filteredUnseenFilms.length ? `<section class="person-unseen"><h3 class="person-filmography-subheading">${personPageEscape(ui("Other films"))}</h3><p class="section-description">${personPageEscape(ui("Films with this person that are not yet watched or on your watchlist."))}</p><div data-person-unseen="list" ${filmographyView === "list" ? "" : "hidden"}>${window.renderLeaderboardTable({ headers: [ui("Year"), ui("Title"), ...(collectionTrophy ? [ui("Milestone")] : []), ...(canEdit ? [ui("Actions")] : [])].map(personPageEscape), rows: filteredUnseenFilms.map(personUnseenRow).join("") })}</div><div data-person-unseen="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${filteredUnseenFilms.map(personUnseenCard).join("")}</div></div></section>` : ""}
+  ${filteredOtherWatched.length && filmographySort !== "local-rank" ? `<section class="person-other-watched"><h3 class="person-filmography-subheading">${personPageEscape(ui("Shorts, docs & TV"))}</h3><p class="section-description">${personPageEscape(ui("Shorts, specials, and standalone works watched outside the main award competition."))}</p><div data-person-other-watched="list" ${filmographyView === "list" ? "" : "hidden"}>${window.renderLeaderboardTable({ headers: [ui("Year"), ui("Title"), ui("Type"), ...(collectionTrophy ? [ui("Guide")] : []), ui("Rating"), ui("Rewatch tier")].map(personPageEscape), rows: filteredOtherWatched.map(personOtherWatchedRow).join("") })}</div><div data-person-other-watched="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${filteredOtherWatched.map(personOtherWatchedCard).join("")}</div></div></section>` : ""}
+  ${filteredUnseenFilms.length ? `<section class="person-unseen"><h3 class="person-filmography-subheading">${personPageEscape(ui("Other films"))}</h3><p class="section-description">${personPageEscape(ui("Films with this person that are not yet watched or on your watchlist."))}</p><div data-person-unseen="list" ${filmographyView === "list" ? "" : "hidden"}>${window.renderLeaderboardTable({ headers: [ui("Year"), ui("Title"), ...(collectionTrophy ? [ui("Guide")] : []), ...(canEdit ? [ui("Actions")] : [])].map(personPageEscape), rows: filteredUnseenFilms.map(personUnseenRow).join("") })}</div><div data-person-unseen="grid" ${filmographyView === "grid" ? "" : "hidden"}><div class="film-grid person-film-grid">${filteredUnseenFilms.map(personUnseenCard).join("")}</div></div></section>` : ""}
   ${!combinedView && watchlistItems.length ? `<section data-person-watchlist-section>${personWatchlistContentHtml()}</section>` : ""}
   </div>
   ${

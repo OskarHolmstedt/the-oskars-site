@@ -83,6 +83,68 @@
       .catch(() => {});
   }
 
+  // Curated trophy guides naming this film (issue #1097): editorial context
+  // only, never medals or progress. The guide bundle is large, so it loads
+  // once a film is showing and the browser is idle.
+  let guideLineFilmId = "";
+  let filmGuidesRequested = false;
+  const guideKinds = {
+    person: {
+      label: "Filmmaker's guide",
+      // Trophy ids are curator slugs; person.html also resolves names.
+      href: (guide) =>
+        window.personPageUrl(
+          window.collectionTrophyTeamMembers[guide.entityId]?.[0] ||
+            guide.title,
+        ),
+    },
+    franchise: {
+      label: "Franchise guide",
+      href: (guide) => window.franchisePageUrl(guide.entityId),
+    },
+    collection: {
+      label: "Collection guide",
+      href: (guide) => window.collectionPageUrl(guide.entityId),
+    },
+  };
+
+  const guideStandings = {
+    essential: "Essential work",
+    canon: "Feature canon",
+    notable: "Notable work",
+  };
+
+  function filmGuidesHtml(film) {
+    guideLineFilmId = film.supabaseFilmId || film.id;
+    ensureFilmGuides();
+    return (window.collectionGuidesForFilm?.(guideLineFilmId) || [])
+      .map((guide) => {
+        let kind = guideKinds[guide.entityType];
+        let standing = guide.sections.map((section) =>
+          ui(guideStandings[section]),
+        );
+        return `<p class="film-guide">${filmPageEscape(ui(kind.label))}: <a class="table-film-link" href="${filmPageEscape(kind.href(guide))}">${filmPageEscape(guide.title)}</a> — ${filmPageEscape(standing.join(" · "))}</p>`;
+      })
+      .join("");
+  }
+
+  function ensureFilmGuides() {
+    if (filmGuidesRequested || !window.ensureCollectionGuides) return;
+    filmGuidesRequested = true;
+    (window.requestIdleCallback || setTimeout)(() =>
+      window
+        .ensureCollectionGuides()
+        .then(() => {
+          if (
+            !currentlyEditing &&
+            window.collectionGuidesForFilm(guideLineFilmId).length
+          )
+            render(false);
+        })
+        .catch(() => {}),
+    );
+  }
+
   // Friend & Community Activity (issue #983): lazily loaded for this film.
   let socialSummary = null;
   let socialSummaryRequested = false;
@@ -714,6 +776,7 @@
       mainClasses: "detail-header-main film-detail-main",
       mainHtml: `<div class="film-title-row"><h1>${filmPageEscape(displayTitle)}</h1><div class="film-personal-rating">${canEdit ? `<button type="button" class="film-inline-value" data-edit-film="tier" aria-label="${filmPageEscape(ui("Interest tier"))}">${window.renderWatchlistTierBadge(watchlistItem.tier, { escape: filmPageEscape, modifier: watchlistItem.tierModifier }) || filmPageEscape(ui("Interest tier"))}</button>` : window.renderWatchlistTierBadge(watchlistItem.tier, { escape: filmPageEscape, modifier: watchlistItem.tierModifier })}</div></div>
         ${directorHtml ? `<p>${filmPageEscape(ui("by"))} ${directorHtml}</p>` : ""}
+        ${filmGuidesHtml(watchlistItem)}
         ${metadataHtml ? `<dl class="film-metadata">${metadataHtml}</dl>` : ""}
 `,
       actionsHtml: canEdit
@@ -1185,6 +1248,7 @@
       leadingHtml: posterHtml,
       mainClasses: "detail-header-main film-detail-main",
       mainHtml: `<div class="film-title-row"><h1>${filmPageEscape(displayTitle)}</h1><div class="film-personal-rating">${canEdit ? `<button type="button" class="film-inline-value" data-edit-film="rating" aria-label="${filmPageEscape(ui("Rating"))}">${film.rating ? window.renderFilmRatingHtml(film, { escape: filmPageEscape }) : filmPageEscape(ui("Rating"))}</button>` : film.rating ? window.renderFilmRatingHtml(film, { escape: filmPageEscape }) : ""}</div></div>${directorHtml ? `<p>${filmPageEscape(ui("by"))} ${directorHtml}</p>` : ""}
+        ${filmGuidesHtml(film)}
       ${metadataHtml ? `<dl class="film-metadata">${metadataHtml}</dl>` : ""}
       `,
       actionsHtml: `<a class="button-link" href="${filmPageEscape(window.comparePageUrl([film.id]))}">${filmPageEscape(ui("Compare"))}</a>${
@@ -1470,6 +1534,7 @@
       leadingHtml: posterHtml,
       mainClasses: "detail-header-main film-detail-main",
       mainHtml: `<div class="film-title-row"><h1>${filmPageEscape(title)}</h1><div class="film-personal-rating">${filmPageEscape(ui("Not seen"))}</div></div>${directorHtml ? `<p>${filmPageEscape(ui("by"))} ${directorHtml}</p>` : ""}
+      ${filmGuidesHtml(preview)}
       ${metadataHtml ? `<dl class="film-metadata">${metadataHtml}</dl>` : ""}`,
       actionsHtml: canEdit
         ? `${window.renderCollectionActionButton({ kind: "watchlist", label: ui("Add to watchlist"), escape: filmPageEscape, attributes: { "data-add-shared-preview-watchlist": true } })}${window.renderCollectionActionButton({ kind: "watched", label: ui("Add to watched"), escape: filmPageEscape, attributes: { "data-add-shared-preview-watched": true } })}`

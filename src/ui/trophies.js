@@ -1,23 +1,138 @@
-/** @file Renders curated 3-tier collection and canonical list trophies, persona progression, and entity banner widgets. */
+/**
+ * @file Renders trophy medals, progress cards and entity banners, plus the
+ * curated guide's tags and filters on person, franchise and collection pages.
+ * Guide wording (Essentials, Feature canon, Notable works) describes films;
+ * Essentialist, Completionist and Sycophant are titles earned for watching them.
+ */
+
+/** @type {{section: GuideSection, filter: string, tag: string, legacyTier: TrophyTierKey}[]} */
+const guideSections = [
+  {
+    section: "essential",
+    filter: "Essentials",
+    tag: "Essential",
+    legacyTier: "essentialist",
+  },
+  {
+    section: "canon",
+    filter: "Feature canon",
+    tag: "Feature canon",
+    legacyTier: "completionist",
+  },
+  {
+    section: "notable",
+    filter: "Notable works",
+    tag: "Notable work",
+    legacyTier: "sycophant",
+  },
+];
 
 /**
- * Renders an inline badge tag for a collection curation tier.
- * @param {string} tierKey Tier identifier ('essentialist', 'completionist', 'sycophant').
- * @returns {string} HTML badge element, or an empty string if uncurated.
+ * Renders a film's guide tag, naming every section that lists it.
+ * @param {CollectionTrophyProgress|null} trophy Curated collection trophy, or null for an uncurated page.
+ * @param {string} filmId Canonical film UUID.
+ * @returns {string} HTML tag, or an empty string for a work outside the guide.
  */
-window.renderCollectionTierBadge = function (tierKey) {
-  const escape = window.pageEscape || ((s) => String(s ?? ""));
+window.renderGuideTag = function (trophy, filmId) {
+  const film = window.getCollectionGuideFilm(trophy, filmId);
+  if (!film) return "";
   const ui = window.uiText || ((text) => text);
-  if (tierKey === "essentialist") {
-    return `<span class="collection-tier-badge tier-essentialist" title="${escape(ui("The Essentials · Curated artistic landmark"))}"><span class="tier-badge-icon" aria-hidden="true">🥉</span><span class="tier-badge-label">${escape(ui("Essential"))}</span></span>`;
-  }
-  if (tierKey === "completionist") {
-    return `<span class="collection-tier-badge tier-completionist" title="${escape(ui("Theatrical Canon · Official feature film"))}"><span class="tier-badge-icon" aria-hidden="true">🥈</span><span class="tier-badge-label">${escape(ui("Canon"))}</span></span>`;
-  }
-  if (tierKey === "sycophant") {
-    return `<span class="collection-tier-badge tier-sycophant" title="${escape(ui("Expanded Works · Shorts, TV, and bonus entries"))}"><span class="tier-badge-icon" aria-hidden="true">🥇</span><span class="tier-badge-label">${escape(ui("Expanded"))}</span></span>`;
-  }
-  return "";
+  const listed = guideSections.filter(({ section }) =>
+    film.sections.includes(section),
+  );
+  return `<span class="guide-tag is-${listed[0].section}">${window.pageEscape(listed.map(({ tag }) => ui(tag)).join(" · "))}</span>`;
+};
+
+/**
+ * Reads the active guide filter from the page URL. Links saved while the
+ * filter used trophy tier names (`milestones=completionist`) keep working.
+ * @returns {Set<string>} Selected guide sections; empty shows all works.
+ */
+window.guideFilterFromUrl = function () {
+  const values = (name) =>
+    String(window.pageQueryParam(name) || "")
+      .toLowerCase()
+      .split(",")
+      .map((value) => value.trim());
+  const requested = values("guide");
+  const selected = guideSections.filter(({ section }) =>
+    requested.includes(section),
+  );
+  if (selected.length) return new Set(selected.map(({ section }) => section));
+  const legacy = [...values("milestones"), ...values("milestone")];
+  const converted = guideSections.filter(({ legacyTier }) =>
+    legacy.includes(legacyTier),
+  );
+  // Naming every tier was the old way to ask for all works.
+  return new Set(
+    converted.length < guideSections.length
+      ? converted.map(({ section }) => section)
+      : [],
+  );
+};
+
+/**
+ * Builds the URL query part for a guide filter.
+ * @param {Set<string>} filter Selected guide sections.
+ * @returns {string} Query part without a separator, or an empty string for all works.
+ */
+window.guideFilterQuery = function (filter) {
+  return filter.size
+    ? `guide=${encodeURIComponent([...filter].join(","))}`
+    : "";
+};
+
+/**
+ * Returns the guide filter after one of its pills is pressed.
+ * @param {Set<string>} filter Selected guide sections.
+ * @param {string} value Pressed section, or 'all'.
+ * @returns {Set<string>} Next selection.
+ */
+window.toggleGuideFilter = function (filter, value) {
+  const next = new Set(value === "all" ? [] : filter);
+  if (value !== "all" && !next.delete(value)) next.add(value);
+  return next;
+};
+
+/**
+ * Reports whether a film passes the guide filter. Selected sections add up,
+ * and a film in several sections passes through any of them.
+ * @param {CollectionTrophyProgress|null} trophy Curated collection trophy, or null for an uncurated page.
+ * @param {Set<string>} filter Selected guide sections.
+ * @param {string} filmId Canonical film UUID.
+ * @returns {boolean} True when the film should be listed.
+ */
+window.matchesGuideFilter = function (trophy, filter, filmId) {
+  if (!trophy || !filter.size) return true;
+  const film = window.getCollectionGuideFilm(trophy, filmId);
+  return Boolean(
+    film && [...filter].some((section) => film.sections.includes(section)),
+  );
+};
+
+/**
+ * Renders the guide filter pills for a curated entity page.
+ * @param {CollectionTrophyProgress|null} trophy Curated collection trophy, or null for an uncurated page.
+ * @param {Set<string>} filter Selected guide sections.
+ * @param {string[]} filmIds Canonical UUIDs of every work the page can list.
+ * @returns {string} Filter group markup, or an empty string for an uncurated page.
+ */
+window.renderGuideFilters = function (trophy, filter, filmIds) {
+  if (!trophy?.guideFilms?.length) return "";
+  const escape = window.pageEscape;
+  const ui = window.uiText || ((text) => text);
+  const works = [...new Set(filmIds)];
+  const pill = (value, label, active, count) =>
+    `<button type="button" class="guide-filter-pill${active ? " is-active" : ""}" data-guide-filter="${value}" aria-pressed="${active}">${escape(ui(label))} <span class="filter-count">(${count})</span></button>`;
+  return `<div class="guide-filters" role="group" aria-label="${escape(ui("Guide filter"))}">${pill("all", "All works", !filter.size, works.length)}${guideSections
+    .map(({ section, filter: label }) => {
+      const count = works.filter((id) =>
+        window.matchesGuideFilter(trophy, new Set([section]), id),
+      ).length;
+      const active = filter.has(section);
+      return count || active ? pill(section, label, active, count) : "";
+    })
+    .join("")}</div>`;
 };
 
 /**
@@ -26,7 +141,7 @@ window.renderCollectionTierBadge = function (tierKey) {
  * @returns {string} HTML widget markup.
  */
 window.renderPersonTrophyWidget = function (trophy) {
-  if (!trophy || !trophy.tierList) return "";
+  if (!trophy?.tierList?.length) return "";
   const escape = window.pageEscape || ((s) => String(s ?? ""));
   const ui = window.uiText || ((text) => text);
 
@@ -62,7 +177,7 @@ window.renderPersonTrophyWidget = function (trophy) {
 
   return `<div class="person-trophy-widget" aria-label="${escape(ui("Collection trophy progress"))}">
     <div class="person-trophy-widget-header">
-      <div class="${emblemClass}" aria-hidden="true"${medalAttrs}>${escape(trophy.emblem)}</div>
+      <div class="${emblemClass}" aria-hidden="true"${medalAttrs}><span>${escape(trophy.emblem)}</span></div>
       <div class="person-trophy-widget-titles">
         <span class="person-trophy-widget-eyebrow">${escape(ui("Trophies"))}</span>
         <strong class="person-trophy-widget-status">${escape(statusText)}</strong>
@@ -76,13 +191,13 @@ window.renderPersonTrophyWidget = function (trophy) {
             watched: tier.watchedCount,
             total: tier.total,
           });
-          const tierShortName = tier.earned ? ui(tier.title) : "";
+          const stepName = tier.earned ? ui(tier.title) : tier.scope;
           return `<div class="person-trophy-widget-step${tier.earned ? " is-earned" : ""}" role="listitem">
             <div class="person-trophy-step-meta">
-              <span class="person-trophy-step-name"><span class="person-trophy-step-badge" aria-hidden="${tier.earned}">${tier.badge}</span> ${escape(tierShortName)}</span>
+              <span class="person-trophy-step-name"><span class="person-trophy-step-badge" aria-hidden="${tier.earned}">${tier.badge}</span> ${escape(stepName)}</span>
               <span class="person-trophy-step-ratio">${tier.watchedCount}/${tier.total}</span>
             </div>
-            <progress class="person-trophy-step-bar" value="${tier.watchedCount}" max="${tier.total}" aria-label="${escape(tier.earned ? ui(tier.title) : tier.badge)} · ${escape(progressLabel)}">${escape(progressLabel)}</progress>
+            <progress class="person-trophy-step-bar" value="${tier.watchedCount}" max="${tier.total}" aria-label="${escape(stepName)} · ${escape(progressLabel)}">${escape(progressLabel)}</progress>
           </div>`;
         })
         .join("")}
@@ -96,7 +211,7 @@ window.renderPersonTrophyWidget = function (trophy) {
  * @returns {string} Collection trophy progress banner markup.
  */
 window.renderCollectionTrophyBanner = function (trophy) {
-  if (!trophy || !trophy.tierList) return "";
+  if (!trophy?.tierList?.length) return "";
   const escape = window.pageEscape || ((s) => String(s ?? ""));
   const ui = window.uiText || ((text) => text);
 
@@ -150,13 +265,14 @@ window.renderCollectionTrophyBanner = function (trophy) {
             watched: tier.watchedCount,
             total: tier.total,
           });
+          const stepName = tier.earned ? ui(tier.title) : tier.scope;
           return `<div id="${escape(stepId)}" class="trophy-tier-step${tier.earned ? " is-earned" : ""}" role="listitem">
             <div class="tier-step-meta">
               <span class="tier-step-badge" aria-hidden="${tier.earned}">${tier.badge}</span>
-              <strong class="tier-step-name">${tier.earned ? escape(ui(tier.title)) : ""}</strong>
+              <strong class="tier-step-name">${escape(stepName)}</strong>
               <span class="tier-step-ratio">${tier.watchedCount}/${tier.total}</span>
             </div>
-            <progress class="tier-step-progress" value="${tier.watchedCount}" max="${tier.total}" aria-label="${escape(tier.earned ? ui(tier.title) : tier.badge)} · ${escape(progressLabel)}">${escape(progressLabel)}</progress>
+            <progress class="tier-step-progress" value="${tier.watchedCount}" max="${tier.total}" aria-label="${escape(stepName)} · ${escape(progressLabel)}">${escape(progressLabel)}</progress>
           </div>`;
         })
         .join("")}
@@ -165,19 +281,17 @@ window.renderCollectionTrophyBanner = function (trophy) {
 };
 
 /**
- * Renders the curated 3-tier collection trophy cabinet on completion.html.
- * @returns {string} Trophy cabinet markup for the active archive.
- */
-/**
- * Renders the curated 3-tier collection trophy cabinet and compact in-progress milestones on completion.html.
+ * Renders the trophy cabinet and compact in-progress cards on trophies.html.
  * @returns {string} Trophy cabinet markup for the active archive.
  */
 window.renderTrophyCabinet = function () {
-  const allTrophies = window.allTrophiesData
-    ? window.allTrophiesData()
-    : window.collectionTrophiesData
-      ? window.collectionTrophiesData()
-      : window.trophyCabinetData();
+  const allTrophies = (
+    window.allTrophiesData
+      ? window.allTrophiesData()
+      : window.collectionTrophiesData
+        ? window.collectionTrophiesData()
+        : window.trophyCabinetData()
+  ).filter((col) => col.tierList.length);
   const escape = window.pageEscape || ((s) => String(s ?? ""));
   const ui = window.uiText || ((text) => text);
 
@@ -313,38 +427,19 @@ window.renderTrophyCabinet = function () {
 
     let detailsHtml = "";
     if (col.kind !== "progress") {
-      const seenFilmKeys = new Set();
-      const exclusiveSections = col.tierList
+      const checklistSections = col.tierList
         .map((tier) => {
-          const list =
-            tier.tierOnlyFilms && tier.tierOnlyFilms.length
-              ? tier.tierOnlyFilms
-              : tier.tier === "essentialist"
-                ? tier.films
-                : [];
-          const validList = (list || []).filter((film) => {
-            if (!film || !film.title || film.title.startsWith("Film ")) {
-              return false;
-            }
-            const normKey = `${String(film.title)
-              .toLowerCase()
-              .replace(/[^a-z0-9]/g, "")}::${film.year || 0}`;
-            if (
-              seenFilmKeys.has(normKey) ||
-              (film.id && seenFilmKeys.has(film.id))
-            ) {
-              return false;
-            }
-            seenFilmKeys.add(normKey);
-            if (film.id) seenFilmKeys.add(film.id);
-            return true;
-          });
-          if (!validList.length) return "";
-          const tierName = tier.earned ? ui(tier.title) : "";
+          const works = tier.checklist;
+          if (!works.length) return "";
+          // Guide sections keep their own names; ranked slices use the tier's.
+          const heading = tier.checklistLabel
+            ? escape(tier.checklistLabel)
+            : `<span aria-hidden="${tier.earned}">${tier.badge}</span> ${escape(tier.earned ? ui(tier.title) : "")}`;
+          const released = works.filter((film) => !film.unreleased).length;
           return `<div class="exclusive-tier-group">
-            <h5 class="exclusive-tier-title"><span aria-hidden="${tier.earned}">${tier.badge}</span> ${escape(tierName)} (${validList.length})</h5>
+            <h5 class="exclusive-tier-title">${heading} (${released})</h5>
             <ul class="exclusive-tier-list">
-              ${validList
+              ${works
                 .map((film) => {
                   const href =
                     film.href !== undefined
@@ -357,7 +452,7 @@ window.renderTrophyCabinet = function () {
                     ? `<a href="${escape(href)}">${escape(film.title)}</a>`
                     : escape(film.title);
                   return `<li>
-                    <span class="trophy-film-state">${escape(ui(film.watched ? "Watched" : "Not watched"))}</span>
+                    <span class="trophy-film-state">${escape(ui(film.watched ? "Watched" : film.unreleased ? "Not released" : "Not watched"))}</span>
                     <span>${escape(rank)}${title}${film.kind ? `<small class="trophy-film-kind">${escape(ui(film.kind))}</small>` : ""}</span>
                     <span class="trophy-film-year">${film.year || ""}</span>
                   </li>`;
@@ -369,11 +464,11 @@ window.renderTrophyCabinet = function () {
         .filter(Boolean)
         .join("");
 
-      if (exclusiveSections) {
+      if (checklistSections) {
         detailsHtml = `<details class="trophy-films">
           <summary aria-label="${escape(ui("View collection"))} · ${escape(col.title)}">${escape(ui("View collection"))}</summary>
           <p>${escape(ui(col.criteria))}</p>
-          ${exclusiveSections}
+          ${checklistSections}
         </details>`;
       }
     }
@@ -456,7 +551,7 @@ window.renderTrophyCabinet = function () {
         <h2 id="trophyCabinetHeading">${escape(ui("Trophy cabinet"))}</h2>
         <span class="trophy-cabinet-counter">${escape(ui("{earned} of {total} trophies earned", { earned: earnedTrophyCount, total: totalTrophyCount }))}</span>
       </div>
-      <p>${escape(ui("Three-tier cinephile milestones: Essentialist, Completionist, and Sycophant."))}</p>
+      <p>${escape(ui("Each filmmaker's guide awards three medals: Essentialist for the essentials, Completionist for the feature canon, and Sycophant for everything in it."))}</p>
     </header>
     ${acquiredGridHtml}
   </section>

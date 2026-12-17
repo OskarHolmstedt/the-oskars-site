@@ -1739,6 +1739,13 @@
       window.loadStatsOfficialFallback = () =>
         loadScript("src/generated/bundled-official-results.js");
     }
+    if (entry === "film") {
+      /** Loads the curated trophy guides, which the film page names after its first render. @returns {Promise<void>} Resolves when window.collectionGuidesForFilm is defined. */
+      window.ensureCollectionGuides = async () => {
+        await loadScript("src/generated/bundled-collection-trophies.js");
+        await loadScript("src/domain/trophies.js");
+      };
+    }
     window.renderSiteHeader?.();
     if (supabaseBackedEntries.has(entry)) {
       for (let dependency of pageDependencies) await loadScript(dependency);

@@ -593,12 +593,12 @@
  */
 
 /**
- * A durable annual-category outcome in Supabase.
- * @typedef {Object} SupabaseAwardReview
- * @property {number} year
- * @property {string} category
- * @property {'complete'|'none'} status
- * @property {string} reviewed_at
+ * One saved or reviewed ceremony's progress, as read_award_progress() returns it.
+ * @typedef {Object} AwardProgressRow
+ * @property {'years'|'decades'|'centuries'|'allTime'} scope_type
+ * @property {string} scope Year, decade (`1990s`), century (`1900s`), or `alltime`.
+ * @property {number} nomination_count Saved nominations across every category.
+ * @property {number} reviewed_count Requested categories with a complete or no-award outcome.
  */
 
 /**
@@ -1744,10 +1744,27 @@ window.canonicalDataRevision = function (canonical) {
  * @property {boolean} watched Whether the active archive marks this work watched.
  * @property {number} [rank] Published rank, for canonical list trophies.
  * @property {string} [href] Link that replaces the film page URL; empty for no link.
+ * @property {GuideSection[]} [sections] Curated guides: the guide sections that list this work, never empty.
+ * @property {boolean} [unreleased] Curated guides: undated or from a later year, so no medal requires it yet.
  */
 
 /**
- * One curated collection tier: Essentialist, Completionist, or Sycophant.
+ * One section of a curated guide: the essentials, the feature canon, or the
+ * notable works the guide adds beyond those two.
+ * @typedef {'essential'|'canon'|'notable'} GuideSection
+ */
+
+/**
+ * One curated guide that flags a film, shown as editorial context on its film page.
+ * @typedef {Object} FilmGuideMembership
+ * @property {string} title Filmmaker, franchise or collection name.
+ * @property {'person'|'franchise'|'collection'} entityType Kind of guide.
+ * @property {string} entityId Curator entity slug or id.
+ * @property {GuideSection[]} sections Sections of this guide that list the film, never empty.
+ */
+
+/**
+ * One trophy medal: Essentialist (Bronze), Completionist (Silver), or Sycophant (Gold).
  * @typedef {'essentialist'|'completionist'|'sycophant'} TrophyTierKey
  */
 
@@ -1758,13 +1775,14 @@ window.canonicalDataRevision = function (canonical) {
  * @property {string} title Custom display title or default tier name ('Essentialist', 'Completionist', or 'Sycophant').
  * @property {string} personaTitle Custom display title or default persona milestone title (e.g. 'Nolan Essentialist').
  * @property {string} badge Ornamental badge emoji ('🥉', '🥈', or '🥇').
- * @property {number} level Progression level (1 for essentialist, 2 for completionist, 3 for sycophant).
+ * @property {number} level Medal rank (1 for Bronze, 2 for Silver, 3 for Gold). In a curated trophy, Silver does not imply Bronze.
  * @property {string} scope Localizable scope description.
  * @property {string} criteria Localizable qualification criteria.
  * @property {string} celebration Localizable earned caption.
  * @property {string} invitation Localizable invitation caption.
- * @property {TrophyWorkProgress[]} films All cumulative works required for this tier.
- * @property {TrophyWorkProgress[]} tierOnlyFilms Works belonging specifically to this tier increment.
+ * @property {TrophyWorkProgress[]} films All works required for this tier.
+ * @property {TrophyWorkProgress[]} checklist Works listed under this tier on its trophy card. Curated essentials and feature canon are listed whole, so they can share works; other tiers list what they add.
+ * @property {string} [checklistLabel] Localized guide section name for a curated checklist.
  * @property {number} watchedCount Number of required works watched.
  * @property {number} total Total required works.
  * @property {boolean} earned Whether this tier is fully qualified.
@@ -1797,14 +1815,16 @@ window.canonicalDataRevision = function (canonical) {
  * @property {string|null} [edition] Edition numeral or string.
  * @property {string|null} [letterboxd_url] Letterboxd canonical list URL.
  * @property {boolean} [is_active] Whether active in the catalog.
- * @property {CollectionTrophyFilmRow[]} [collection_trophy_films] Every curated film with its tier.
+ * @property {CollectionTrophyFilmRow[]} [collection_trophy_films] Every curated film with its guide flags.
  */
 
 /**
  * A curated film in a collection trophy (`public.collection_trophy_films` joined to `public.films`).
  * @typedef {Object} CollectionTrophyFilmRow
  * @property {string} film_id Film UUID.
- * @property {TrophyTierKey} tier Curator-assigned milestone tier.
+ * @property {boolean} essential Essential work, whatever its format.
+ * @property {boolean} canon Part of the feature canon.
+ * @property {boolean} notable Selected work beyond the feature canon.
  * @property {string} title Film title.
  * @property {number|null} year Release year.
  * @property {string|null} type Catalog type (`Film`, `Short`, `TV Movie`, ...).
@@ -1819,7 +1839,7 @@ window.canonicalDataRevision = function (canonical) {
  */
 
 /**
- * A curated collection with 3-tier persona progression (Essentialist, Completionist, Sycophant).
+ * A curated collection, canonical list or progress trophy with its Essentialist, Completionist and Sycophant medals.
  * @typedef {Object} CollectionTrophyProgress
  * @property {string} id Stable trophy identifier.
  * @property {string} domId Unique prefix for accessible heading and progress ids.
@@ -1836,17 +1856,18 @@ window.canonicalDataRevision = function (canonical) {
  * @property {string} invitation Localizable in-progress caption.
  * @property {string} criteria Localizable completion rule.
  * @property {Record<TrophyTierKey, CollectionTierProgress>} tiers Map of the three progression tiers.
- * @property {CollectionTierProgress[]} tierList Array of the three tiers in progression order.
- * @property {CollectionTierProgress|null} activeTier Highest unlocked tier, or null if none earned.
+ * @property {CollectionTierProgress[]} tierList Tiers that can be earned, Bronze to Gold. A curated medal without requirements is left out.
+ * @property {CollectionTierProgress|null} activeTier Highest medal earned, shown on the coin, or null. It does not imply the lower ones.
  * @property {string|null} activePersonaTitle Unlocked persona title, or null.
  * @property {string|null} activeBadge Unlocked badge emoji, or null.
- * @property {CollectionTierProgress|null} nextTier Next tier to achieve, or null if all completed.
+ * @property {CollectionTierProgress|null} nextTier Lowest medal not yet earned, or null if all are.
  * @property {number} highestEarnedLevel Highest level achieved (0, 1, 2, or 3).
- * @property {TrophyWorkProgress[]} films All works across all tiers.
+ * @property {TrophyWorkProgress[]} [guideFilms] Curated trophies: every flagged film with its guide sections, including unreleased ones.
+ * @property {TrophyWorkProgress[]} films All works required across all tiers.
  * @property {number} watchedCount Number of unique watched works across all tiers.
  * @property {number} total Total required works across all tiers.
  * @property {boolean} earned Whether all tiers are earned.
- * @property {boolean} isCurated Flag indicating curated collection with 3-tier progression.
+ * @property {boolean} isCurated Flag indicating a maintained trophy definition.
  */
 
 /**

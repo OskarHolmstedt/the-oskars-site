@@ -200,6 +200,7 @@
       : "";
   let filmView = window.filmViewMode("list");
   let queueEditMode = window.pageQueryParam("edit") === "queue-order";
+  let guideFilter = window.guideFilterFromUrl();
 
   function collectionViewUrl(next = {}) {
     let nextSort = next.sort || sort;
@@ -214,6 +215,7 @@
       parts.push(`order=${nextOrder}`);
     }
     if (view === "grid") parts.push("view=grid");
+    if (guideFilter.size) parts.push(window.guideFilterQuery(guideFilter));
     if (queueEditMode && nextSort !== "shuffle") parts.push("edit=queue-order");
     return `${window.collectionPageUrl(collectionId)}${parts.length ? `&${parts.join("&")}` : ""}`;
   }
@@ -235,15 +237,10 @@
       record.status === "watchlist"
         ? window.watchlistFilmLike(record.item)
         : record.film;
-    let filmTier = collectionTrophy
-      ? window.getCollectionFilmTier(
-          collectionTrophy,
-          filmObj.supabaseFilmId || filmObj.id,
-        )
-      : null;
-    let tierBadgeHtml = filmTier
-      ? window.renderCollectionTierBadge(filmTier)
-      : "";
+    let tagHtml = window.renderGuideTag(
+      collectionTrophy,
+      filmObj.supabaseFilmId || filmObj.id,
+    );
 
     if (record.status === "watchlist") {
       let item = record.item;
@@ -252,7 +249,7 @@
         item.tier
           ? `<span class="watchlist-tier tier-${escape(item.tier.toLowerCase())}">${escape(window.renderTierWithModifier(item.tier, item.tier_modifier || item.tierModifier))}</span>`
           : "",
-        tierBadgeHtml,
+        tagHtml,
       ]
         .filter(Boolean)
         .join(" ");
@@ -283,7 +280,7 @@
       record.status === "missing"
         ? `<div class="leaderboard-meta">${escape(ui("Not in your collection yet"))}</div>`
         : "",
-      tierBadgeHtml ? `<div class="card-tier-meta">${tierBadgeHtml}</div>` : "",
+      tagHtml ? `<div class="card-guide-meta">${tagHtml}</div>` : "",
     ]
       .filter(Boolean)
       .join("");
@@ -330,16 +327,11 @@
       record.status === "watchlist"
         ? window.watchlistFilmLike(record.item)
         : record.film;
-    let filmTier = collectionTrophy
-      ? window.getCollectionFilmTier(
-          collectionTrophy,
-          filmObj.supabaseFilmId || filmObj.id,
-        )
-      : null;
-    let tierBadgeHtml = filmTier
-      ? window.renderCollectionTierBadge(filmTier)
-      : "";
-    let metaFragments = tierBadgeHtml ? [tierBadgeHtml] : [];
+    let tagHtml = window.renderGuideTag(
+      collectionTrophy,
+      filmObj.supabaseFilmId || filmObj.id,
+    );
+    let metaFragments = tagHtml ? [tagHtml] : [];
 
     if (record.status === "watchlist") {
       let item = record.item;
@@ -404,9 +396,31 @@
     document.title = `${collection.name} · The Oskars`;
     let finishRenderTimer =
       window.startOskarsPerformance?.("collection:render");
-    let collectionTrophy = window.getCollectionTrophy
+    collectionTrophy = window.getCollectionTrophy
       ? window.getCollectionTrophy("collection", collection.id, state)
       : null;
+    // Reordering works on the whole queue, so it never runs filtered.
+    if (!collectionTrophy || queueEditMode) guideFilter = new Set();
+    let recordFilmId = ({ film, item }) =>
+      (item || film).supabaseFilmId || (item || film).id;
+    let guideVisible = (records) =>
+      records.filter((record) =>
+        window.matchesGuideFilter(
+          collectionTrophy,
+          guideFilter,
+          recordFilmId(record),
+        ),
+      );
+    let guideFiltersHtml = queueEditMode
+      ? ""
+      : window.renderGuideFilters(
+          collectionTrophy,
+          guideFilter,
+          items.map(recordFilmId),
+        );
+    let emptyFilmsLabel = escape(
+      ui(guideFilter.size ? "No films match this guide filter." : "No films"),
+    );
     let trophyBannerHtml = collectionTrophy
       ? window.renderCollectionTrophyBanner(collectionTrophy)
       : "";
@@ -432,18 +446,22 @@
       ],
     });
     let reverseTargetSort = sort === "shuffle" ? "year" : sort;
-    let toolbarHtml = `<div class="project-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${sortAxisControl}${window.renderChronologyControl({ order, href: collectionViewUrl({ sort: reverseTargetSort, order: order === "asc" ? "desc" : "asc" }), escape, iconOnly: true })}${window.renderShuffleControl({ href: collectionViewUrl({ sort: "shuffle", seed: window.freshShuffleSeed() }), escape, label: ui("Shuffle") })}</div>${window.renderFilmViewToggle({ view: filmView, listUrl: collectionViewUrl({ view: "list" }), gridUrl: collectionViewUrl({ view: "grid" }), escape, ariaLabel: ui("Collection display") })}</div>`;
+    let toolbarHtml = `<div class="project-toolbar collection-film-toolbar detail-toolbar"><div class="detail-toolbar-controls">${guideFiltersHtml}${sortAxisControl}${window.renderChronologyControl({ order, href: collectionViewUrl({ sort: reverseTargetSort, order: order === "asc" ? "desc" : "asc" }), escape, iconOnly: true })}${window.renderShuffleControl({ href: collectionViewUrl({ sort: "shuffle", seed: window.freshShuffleSeed() }), escape, label: ui("Shuffle") })}</div>${window.renderFilmViewToggle({ view: filmView, listUrl: collectionViewUrl({ view: "list" }), gridUrl: collectionViewUrl({ view: "grid" }), escape, ariaLabel: ui("Collection display") })}</div>`;
 
-    let queueCards = queue
+    let visibleQueue = guideVisible(queue);
+    let visibleWatched = guideVisible(sortedWatched);
+    let queueCards = visibleQueue
       .map((record, index) => itemCard(record, index, queueEditMode))
       .join("");
-    let queueRows = queue
+    let queueRows = visibleQueue
       .map((record, index) => itemRow(record, index, queueEditMode))
       .join("");
-    let watchedCards = sortedWatched.map((record) => itemCard(record)).join("");
-    let watchedRows = sortedWatched.map((record) => itemRow(record)).join("");
+    let watchedCards = visibleWatched
+      .map((record) => itemCard(record))
+      .join("");
+    let watchedRows = visibleWatched.map((record) => itemRow(record)).join("");
     let queueControls =
-      queue.length > 1
+      queue.length > 1 && !guideFilter.size
         ? `<div class="period-edit-controls"><button type="button" class="sort-order-button" data-collection-queue-edit-toggle${busy ? " disabled" : ""}>${escape(ui(queueEditMode ? "Finish order" : "Reorder"))}</button>${queueEditMode ? `<span>${escape(ui("Drag to set this collection's queue order."))}</span>` : ""}</div>`
         : "";
 
@@ -478,10 +496,10 @@
     ${upNextHtml}
     <h2>${escape(ui("Queue"))}</h2>${
       filmView === "grid"
-        ? `<div class="film-grid project-film-grid">${queueCards || `<p>${escape(ui("No films"))}</p>`}</div>`
-        : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Year"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Rating"))} / ${escape(ui("Tier"))}</th></tr></thead><tbody>${queueRows || `<tr><td colspan="4">${escape(ui("No films"))}</td></tr>`}</tbody></table></div>`
+        ? `<div class="film-grid project-film-grid">${queueCards || `<p>${emptyFilmsLabel}</p>`}</div>`
+        : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Year"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Rating"))} / ${escape(ui("Tier"))}</th></tr></thead><tbody>${queueRows || `<tr><td colspan="4">${emptyFilmsLabel}</td></tr>`}</tbody></table></div>`
     }
-    ${watched.length ? `<h2>${escape(ui("Watched"))}</h2>${filmView === "grid" ? `<div class="film-grid project-film-grid">${watchedCards}</div>` : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Year"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Rating"))}</th><th>${escape(ui("Rewatch tier"))}</th></tr></thead><tbody>${watchedRows}</tbody></table></div>`}` : ""}
+    ${visibleWatched.length ? `<h2>${escape(ui("Watched"))}</h2>${filmView === "grid" ? `<div class="film-grid project-film-grid">${watchedCards}</div>` : `<div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Year"))}</th><th>${escape(ui("Film"))}</th><th>${escape(ui("Director"))}</th><th>${escape(ui("Rating"))}</th><th>${escape(ui("Rewatch tier"))}</th></tr></thead><tbody>${watchedRows}</tbody></table></div>`}` : ""}
     <section class="project-manage" data-collection-manage>
       <h2>${escape(ui("Manage"))}</h2>
       <ul class="project-manage-list">${items
@@ -502,6 +520,18 @@
 
     if (!boundContainerEvents) {
       container.addEventListener("click", (event) => {
+        let filterBtn = /** @type {HTMLElement|null} */ (
+          event.target
+        )?.closest?.("[data-guide-filter]");
+        if (filterBtn) {
+          guideFilter = window.toggleGuideFilter(
+            guideFilter,
+            /** @type {HTMLElement} */ (filterBtn).dataset.guideFilter,
+          );
+          window.history.replaceState?.(null, "", collectionViewUrl());
+          render();
+          return;
+        }
         if (handleCollectionTierEdit(event)) return;
         handleCollectionAction(event);
       });

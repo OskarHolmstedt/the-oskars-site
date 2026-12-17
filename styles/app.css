@@ -4984,13 +4984,13 @@ dialog.quick-add-dialog::backdrop {
   box-shadow: var(--shadow);
   font-weight: 700;
 }
-.person-milestone-filters {
+.guide-filters {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
 }
-.milestone-filter-pill {
+.guide-filter-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -5005,32 +5005,18 @@ dialog.quick-add-dialog::backdrop {
   box-shadow: var(--shadow);
   line-height: 1.2;
 }
-.milestone-filter-pill:hover {
+.guide-filter-pill:hover {
   border-color: var(--accent);
   color: var(--accent-dark);
 }
-.milestone-filter-pill.is-active {
+/* Outranks the dark and papyrus themes, which reset every button. */
+.guide-filters .guide-filter-pill.is-active {
   border-color: var(--accent);
   background: var(--surface-soft);
   color: var(--ink);
   font-weight: 700;
 }
-.milestone-filter-pill.is-active[data-milestone-filter="essentialist"] {
-  border-color: #edbb99;
-  background: #fdf2e9;
-  color: #a04000;
-}
-.milestone-filter-pill.is-active[data-milestone-filter="completionist"] {
-  border-color: #bdc3c7;
-  background: #f4f6f7;
-  color: #34495e;
-}
-.milestone-filter-pill.is-active[data-milestone-filter="sycophant"] {
-  border-color: #f6e05e;
-  background: #fefde8;
-  color: #b78103;
-}
-.milestone-filter-pill .filter-count {
+.guide-filter-pill .filter-count {
   font-size: 10px;
   opacity: 0.75;
 }
@@ -15395,7 +15381,7 @@ dialog.presentation-poster-dialog::backdrop {
 }
 .trophy-tier-steps {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--line);
@@ -15514,41 +15500,27 @@ dialog.presentation-poster-dialog::backdrop {
   gap: 0.35rem;
   margin: 0.6rem 0 0.8rem;
 }
-.collection-tier-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.guide-tag {
+  display: inline-block;
   padding: 0.12rem 0.45rem;
+  border: 1px solid var(--line);
   border-radius: 9999px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.2;
   vertical-align: middle;
   white-space: nowrap;
 }
-.collection-tier-badge .tier-badge-icon {
-  font-size: 0.75rem;
-  line-height: 1;
+.guide-tag.is-essential {
+  border-color: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
 }
-.collection-tier-badge .tier-badge-label {
-  line-height: 1.2;
+.film-guide {
+  color: var(--muted);
 }
-.collection-tier-badge.tier-essentialist {
-  background: #fdf2e9;
-  color: #a04000;
-  border: 1px solid #edbb99;
-}
-.collection-tier-badge.tier-completionist {
-  background: #f4f6f7;
-  color: #34495e;
-  border: 1px solid #bdc3c7;
-}
-.collection-tier-badge.tier-sycophant {
-  background: #fefde8;
-  color: #b78103;
-  border: 1px solid #f6e05e;
-}
-.film-milestone-cell {
+.film-guide-cell {
   text-align: center;
   white-space: nowrap;
   width: 1%;

@@ -1,4 +1,4 @@
-/** @file Renders the owner-only Award ceremony hub using scoped Supabase reads and links to annual, broader-period, and collection editors. */
+/** @file Renders the owner-only Award ceremony hub from per-ceremony progress and links to annual, broader-period, and collection editors. */
 
 (function () {
   let container = document.getElementById("awardPage");
@@ -112,22 +112,16 @@
     container.innerHTML = `<p role="status">${escape(ui("Loading ceremonies…"))}</p>`;
     try {
       collectionError = false;
-      let [workspace, awardSource, reviews, source] = await Promise.all([
+      let categories = window.getOrderedCategories?.() || [];
+      let [workspace, progress, source] = await Promise.all([
         window.loadSupabaseWorkspace({ parts: ["watched"] }),
-        window.loadSupabaseHydrationDomains(["personalAwards"]),
-        window.loadSupabaseAwardReviews(),
+        window.loadSupabaseAwardProgress(categories),
         window.loadSupabaseCollectionCeremonySource().catch(() => {
           collectionError = true;
           return null;
         }),
       ]);
-      let categories = window.getOrderedCategories?.() || [];
-      model = window.buildAwardHub(
-        workspace.watched,
-        awardSource.personalAwards,
-        reviews,
-        categories,
-      );
+      model = window.buildAwardHub(workspace.watched, progress, categories);
       collections = source
         ? window.buildCollectionCeremonies(source, { categories })
         : null;

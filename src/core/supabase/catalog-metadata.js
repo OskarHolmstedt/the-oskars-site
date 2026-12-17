@@ -6,7 +6,7 @@
    * corrects the stored year when the poster lookup found the film under a
    * neighboring year instead (Oscar-eligibility-derived years can be one
    * year off from TMDB's own release year - see lookupTmdbFilmPoster in
-   * src/domain/supabase-metadata-batch.js).
+   * the curator's data-tools/supabase-metadata-batch.js).
    * @param {string} filmId
    * @param {string} posterUrl
    * @param {number} [year] Corrected release year, if the match was found under a different year than currently stored.

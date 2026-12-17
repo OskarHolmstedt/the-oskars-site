@@ -1,11 +1,18 @@
-/** @file Defines curated collection and canonical list trophies with 3-tier persona progression (Essentialist, Completionist, Sycophant) and dynamic qualification. */
+/**
+ * @file Defines curated collection and canonical list trophies and their
+ * dynamic qualification. A curated trophy is a guide of films flagged
+ * essential, canon and/or notable; each medal is earned from its own set:
+ * Bronze (Essentialist) from the essentials, Silver (Completionist) from the
+ * feature canon, Gold (Sycophant) from the whole guide. Bronze and Silver are
+ * independent. Canonical list tiers are nested slices by published rank.
+ */
 (function () {
-  /** @type {Record<string, string[]>} Registered joint trophy slugs and real catalog member names. */
+  /** @type {Record<string, string[]>} Joint trophy ids, which must match the curator's filmography file names, and real catalog member names. */
   window.collectionTrophyTeamMembers = {
-    "coen-brothers": ["Joel Coen", "Ethan Coen"],
+    "the-coen-brothers": ["Joel Coen", "Ethan Coen"],
     wachowskis: ["Lana Wachowski", "Lilly Wachowski"],
-    daniels: ["Daniel Kwan", "Daniel Scheinert"],
-    "hughes-brothers": ["Albert Hughes", "Allen Hughes"],
+    "the-daniels": ["Daniel Kwan", "Daniel Scheinert"],
+    "the-hughes-brothers": ["Albert Hughes", "Allen Hughes"],
     "lord-miller": ["Phil Lord", "Christopher Miller"],
     "the-philippou-brothers": ["Danny Philippou", "Michael Philippou"],
     "the-welchmans": ["Hugh Welchman"],
@@ -126,7 +133,7 @@
   window.collectionTrophiesRegistry = [];
 
   /**
-   * Applies curated collection trophy rows, each with its complete curator film list, to the local registry.
+   * Applies curated collection trophy rows, each with its complete curator film list and guide flags, to the local registry.
    * @param {CollectionTrophyRow[]} rows Trophy rows from the bundled curator copy.
    * @returns {void}
    */
@@ -148,7 +155,9 @@
         letterboxdUrl: row.letterboxd_url || null,
         films: (row.collection_trophy_films || []).map((film) => ({
           id: film.film_id,
-          tier: film.tier,
+          essential: film.essential === true,
+          canon: film.canon === true,
+          notable: film.notable === true,
           title: film.title || "",
           year: Number(film.year) || 0,
           type: film.type || "",
@@ -241,17 +250,6 @@
   }
 
   /**
-   * Sorts films by release year ascending.
-   * @param {[string, string, number, string?][]} list
-   * @returns {[string, string, number, string?][]}
-   */
-  function sortFilmsByYear(list) {
-    return [...list].sort(
-      (a, b) => a[2] - b[2] || String(a[1]).localeCompare(String(b[1])),
-    );
-  }
-
-  /**
    * Collects all watched IDs from an archive record.
    * @param {Object} [archive] Hydrated archive.
    * @returns {Set<string>} Watched canonical UUIDs.
@@ -270,7 +268,35 @@
   }
 
   /**
-   * Evaluates qualification for one curated collection trophy, placing each film in its curator-assigned tier.
+   * Reports whether a guide film can be out. The catalog has only release
+   * years, so a film counts from the start of its release year; undated films
+   * are announced projects.
+   * @param {number} year Release year, or 0 when undated.
+   * @returns {boolean} True once the film's release year has begun.
+   */
+  function isReleasedYear(year) {
+    return year > 0 && year <= new Date().getFullYear();
+  }
+
+  /**
+   * Names the guide sections that list a film. The curator's flags are
+   * independent, so a film can be essential and in the feature canon. Notable
+   * works are what the guide adds beyond those two, so a film that is also
+   * flagged notable is not listed there again.
+   * @param {CollectionTrophyFilmRow} film Curated film with its guide flags.
+   * @returns {GuideSection[]} Sections in guide order; empty for an unflagged film.
+   */
+  function filmGuideSections({ essential, canon, notable }) {
+    /** @type {GuideSection[]} */
+    const sections = [];
+    if (essential) sections.push("essential");
+    if (canon) sections.push("canon");
+    if (notable && !sections.length) sections.push("notable");
+    return sections;
+  }
+
+  /**
+   * Evaluates one curated collection trophy: its guide of flagged films, and the medals earned from the released ones.
    * @param {Object} def Curated collection definition from applyCollectionTrophies().
    * @param {Object} [archive] Hydrated archive.
    * @param {Set<string>} [watchedIds] Optional pre-extracted watched IDs set.
@@ -282,215 +308,125 @@
     watchedIds = null,
   ) {
     const watched = watchedIds || extractWatchedIds(archive);
-
-    /** @type {Record<TrophyTierKey, [string, string, number, string?][]>} */
-    const tuplesByTier = { essentialist: [], completionist: [], sycophant: [] };
-    (def.films || []).forEach((film) => {
-      const tuples = tuplesByTier[film.tier];
-      if (!tuples || !film.id) return;
-      const type = String(film.type || "").trim();
-      tuples.push([
-        film.id,
-        film.title,
-        film.year,
-        type && type.toLowerCase() !== "film" ? type : undefined,
-      ]);
-    });
-    const essentialTuples = tuplesByTier.essentialist;
-    const completionistTierOnlyTuples = tuplesByTier.completionist;
-    const sycophantTierOnlyTuples = tuplesByTier.sycophant;
-
-    const sortedEssentialTuples = sortFilmsByYear(essentialTuples);
-    const sortedCompletionistTuples = sortFilmsByYear([
-      ...essentialTuples,
-      ...completionistTierOnlyTuples,
-    ]);
-    const sortedSycophantTuples = sortFilmsByYear([
-      ...essentialTuples,
-      ...completionistTierOnlyTuples,
-      ...sycophantTierOnlyTuples,
-    ]);
-
-    /**
-     * Maps raw film tuples to qualified checklist objects.
-     * @param {[string, string, number, string?][]} tuples
-     */
-    // Each film appears in up to six tier lists; resolve its archive record once.
-    /** @type {Map<string, boolean>} */
-    const watchedByFilmId = new Map();
     const isWatchedFilm = (id) => {
-      let isWatched = watchedByFilmId.get(id);
-      if (isWatched === undefined) {
-        const filmRecord = watched.has(id)
-          ? null
-          : findFilmInArchive(id, archive);
-        isWatched =
-          watched.has(id) ||
-          Boolean(
-            filmRecord &&
-            ((filmRecord.id && watched.has(filmRecord.id)) ||
-              (filmRecord.supabaseFilmId &&
-                watched.has(filmRecord.supabaseFilmId))),
-          );
-        watchedByFilmId.set(id, isWatched);
-      }
-      return isWatched;
+      if (watched.has(id)) return true;
+      const record = findFilmInArchive(id, archive);
+      return Boolean(
+        record &&
+        ((record.id && watched.has(record.id)) ||
+          (record.supabaseFilmId && watched.has(record.supabaseFilmId))),
+      );
     };
-    const mapChecklist = (tuples) =>
-      tuples.map(([id, title, year, kind = ""]) => ({
-        id,
-        title,
-        year,
-        watched: isWatchedFilm(id),
-        kind,
-      }));
 
-    const essentialFilms = mapChecklist(sortedEssentialTuples);
-    const completionistFilms = mapChecklist(sortedCompletionistTuples);
-    const sycophantFilms = mapChecklist(sortedSycophantTuples);
-
-    const essentialTierOnly = mapChecklist(sortedEssentialTuples);
-    const completionistTierOnly = mapChecklist(
-      sortFilmsByYear(completionistTierOnlyTuples),
-    );
-    const sycophantTierOnly = mapChecklist(
-      sortFilmsByYear(sycophantTierOnlyTuples),
-    );
-
-    const essentialWatched = essentialFilms.filter((f) => f.watched).length;
-    const completionistWatched = completionistFilms.filter(
-      (f) => f.watched,
-    ).length;
-    const sycophantWatched = sycophantFilms.filter((f) => f.watched).length;
+    /** @type {TrophyWorkProgress[]} */
+    const guideFilms = (def.films || [])
+      .filter((film) => film.id && filmGuideSections(film).length)
+      .map((film) => {
+        const type = String(film.type || "").trim();
+        return {
+          id: film.id,
+          title: film.title,
+          year: film.year,
+          kind: type.toLowerCase() === "film" ? "" : type,
+          watched: isWatchedFilm(film.id),
+          sections: filmGuideSections(film),
+          unreleased: !isReleasedYear(film.year),
+        };
+      })
+      .sort(
+        (a, b) =>
+          (a.year || Infinity) - (b.year || Infinity) ||
+          String(a.title).localeCompare(String(b.title)),
+      );
 
     const ui =
       window.uiText ||
       ((text, params = {}) => text.replace(/\{(\w+)\}/g, (_, k) => params[k]));
-
-    const essentialScope = ui("{count} landmark films", {
-      count: essentialFilms.length,
-    });
-    const essentialCriteria = ui("Watch {count} curated landmarks.", {
-      count: essentialFilms.length,
-    });
-    const essentialCelebration = ui(
-      "You mastered {personaName}'s defining masterpieces.",
-      { personaName: def.personaName },
-    );
-    const essentialInvitation = ui("Experience the essential landmark films.");
-
-    const completionistScope = ui("{count} theatrical feature films", {
-      count: completionistFilms.length,
-    });
-    const completionistCriteria = ui(
-      "Watch all {count} official films in the theatrical canon.",
-      { count: completionistFilms.length },
-    );
-    const completionistCelebration = ui(
-      "You completed the full theatrical canon.",
-    );
-
-    const sycophantScope = ui("Complete catalog · {count} works", {
-      count: sycophantFilms.length,
-    });
-    const sycophantCriteria =
-      def.entityType === "franchise"
-        ? ui("Watch every cataloged work in the {personaName} franchise.", {
-            personaName: def.personaName,
-          })
-        : ui("Watch every cataloged work directed by {personaName}.", {
-            personaName: def.personaName,
-          });
-    const sycophantCelebration = ui(
-      "Unhinged completist devotion to {personaName}.",
-      { personaName: def.personaName },
-    );
-    const sycophantInvitation = ui(
-      "Watch all features and every expanded project.",
-    );
-
+    const { personaName } = def;
     const tierTitles = tierTitleOverrides[def.id] || {};
 
-    /** @type {CollectionTierProgress} */
-    const essentialistTier = {
+    /**
+     * Builds one medal from the guide films it requires, which a film must
+     * have been released to join, and the films its checklist lists.
+     * @param {Object} spec Medal copy plus its `requires` and `lists` predicates.
+     * @returns {CollectionTierProgress}
+     */
+    const buildTier = ({ requires, lists = requires, title, ...copy }) => {
+      const films = guideFilms.filter(
+        (film) => !film.unreleased && requires(film),
+      );
+      const watchedCount = films.filter((film) => film.watched).length;
+      const customTitle = tierTitles[copy.tier];
+      return {
+        ...copy,
+        title: customTitle || title,
+        personaTitle:
+          customTitle || ui(`{personaName} ${title}`, { personaName }),
+        invitation: copy.criteria,
+        films,
+        checklist: guideFilms.filter(lists),
+        watchedCount,
+        total: films.length,
+        // A medal without requirements is never earned by default.
+        earned: films.length > 0 && watchedCount === films.length,
+      };
+    };
+
+    const essentialistTier = buildTier({
       tier: "essentialist",
-      title: tierTitles.essentialist || "Essentialist",
-      personaTitle:
-        tierTitles.essentialist ||
-        ui("{personaName} Essentialist", { personaName: def.personaName }),
+      title: "Essentialist",
       badge: "🥉",
       level: 1,
-      scope: essentialScope,
-      criteria: essentialCriteria,
-      celebration: essentialCelebration,
-      invitation: essentialInvitation,
-      films: essentialFilms,
-      tierOnlyFilms: essentialTierOnly,
-      watchedCount: essentialWatched,
-      total: essentialFilms.length,
-      earned:
-        essentialFilms.length > 0 && essentialWatched === essentialFilms.length,
-    };
-
-    /** @type {CollectionTierProgress} */
-    const completionistTier = {
+      scope: ui("Essentials"),
+      checklistLabel: ui("Essentials"),
+      criteria: ui("Watch every essential work."),
+      celebration: ui("You mastered {personaName}'s defining masterpieces.", {
+        personaName,
+      }),
+      requires: (film) => film.sections.includes("essential"),
+    });
+    const completionistTier = buildTier({
       tier: "completionist",
-      title: tierTitles.completionist || "Completionist",
-      personaTitle:
-        tierTitles.completionist ||
-        ui("{personaName} Completionist", { personaName: def.personaName }),
+      title: "Completionist",
       badge: "🥈",
       level: 2,
-      scope: completionistScope,
-      criteria: completionistCriteria,
-      celebration: completionistCelebration,
-      invitation: completionistCriteria,
-      films: completionistFilms,
-      tierOnlyFilms: completionistTierOnly,
-      watchedCount: completionistWatched,
-      total: completionistFilms.length,
-      earned:
-        completionistFilms.length > 0 &&
-        completionistWatched === completionistFilms.length,
-    };
-
-    /** @type {CollectionTierProgress} */
-    const sycophantTier = {
+      scope: ui("Feature canon"),
+      checklistLabel: ui("Feature canon"),
+      criteria: ui("Watch the whole feature canon."),
+      celebration: ui("You completed the feature canon."),
+      requires: (film) => film.sections.includes("canon"),
+    });
+    const sycophantTier = buildTier({
       tier: "sycophant",
-      title: tierTitles.sycophant || "Sycophant",
-      personaTitle:
-        tierTitles.sycophant ||
-        ui("{personaName} Sycophant", { personaName: def.personaName }),
+      title: "Sycophant",
       badge: "🥇",
       level: 3,
-      scope: sycophantScope,
-      criteria: sycophantCriteria,
-      celebration: sycophantCelebration,
-      invitation: sycophantInvitation,
-      films: sycophantFilms,
-      tierOnlyFilms: sycophantTierOnly,
-      watchedCount: sycophantWatched,
-      total: sycophantFilms.length,
-      earned:
-        sycophantFilms.length > 0 && sycophantWatched === sycophantFilms.length,
-    };
+      scope: ui("Complete guide"),
+      checklistLabel: ui("Notable works"),
+      criteria: ui(
+        "Watch the complete guide: essentials, feature canon and notable works.",
+      ),
+      celebration: ui("Unhinged completist devotion to {personaName}.", {
+        personaName,
+      }),
+      requires: () => true,
+      lists: (film) => film.sections.includes("notable"),
+    });
 
-    const tierList = [essentialistTier, completionistTier, sycophantTier];
-    const activeTier = sycophantTier.earned
-      ? sycophantTier
-      : completionistTier.earned
-        ? completionistTier
-        : essentialistTier.earned
-          ? essentialistTier
-          : null;
-
-    const nextTier = !essentialistTier.earned
-      ? essentialistTier
-      : !completionistTier.earned
-        ? completionistTier
-        : !sycophantTier.earned
-          ? sycophantTier
-          : null;
+    // A medal nothing is required for does not exist for this trophy.
+    const tierList = [
+      essentialistTier,
+      completionistTier,
+      sycophantTier,
+    ].filter((tier) => tier.total > 0);
+    // Silver can be earned without Bronze: the coin shows the highest medal
+    // earned, and the next target is the lowest one still missing.
+    const activeTier =
+      [...tierList].reverse().find((tier) => tier.earned) || null;
+    const nextTier = tierList.find((tier) => !tier.earned) || null;
+    const criteria = tierList
+      .map((tier) => `${tier.badge} ${tier.criteria}`)
+      .join(" ");
 
     const kind =
       def.kind ||
@@ -504,7 +440,7 @@
       id: def.id,
       domId: def.domId,
       title: def.title,
-      personaName: def.personaName,
+      personaName,
       kind,
       entityType: /** @type {'person'|'franchise'|'collection'} */ (
         def.entityType ||
@@ -518,10 +454,10 @@
       emblem: def.emblem,
       edition: def.edition,
       letterboxdUrl: def.letterboxdUrl || null,
-      scope: completionistScope,
+      scope: sycophantTier.scope,
       celebration: "",
-      invitation: completionistCriteria,
-      criteria: completionistCriteria,
+      invitation: criteria,
+      criteria,
       tiers: {
         essentialist: essentialistTier,
         completionist: completionistTier,
@@ -533,9 +469,10 @@
       activeBadge: activeTier ? activeTier.badge : null,
       nextTier,
       highestEarnedLevel: activeTier ? activeTier.level : 0,
-      films: sycophantFilms,
-      watchedCount: sycophantWatched,
-      total: sycophantFilms.length,
+      guideFilms,
+      films: sycophantTier.films,
+      watchedCount: sycophantTier.watchedCount,
+      total: sycophantTier.total,
       earned: sycophantTier.earned,
       isCurated: true,
     };
@@ -590,7 +527,7 @@
           title: "Essentialist",
           badge: "🥉",
           films: upTo(essentialistRank),
-          tierOnlyFilms: upTo(essentialistRank),
+          checklist: upTo(essentialistRank),
           personaTitle: ui("{personaName} Essentialist", {
             personaName: listName,
           }),
@@ -608,7 +545,7 @@
           title: "Completionist",
           badge: "🥈",
           films: upTo(completionistRank),
-          tierOnlyFilms: films.filter(
+          checklist: films.filter(
             (film) =>
               film.rank > essentialistRank && film.rank <= completionistRank,
           ),
@@ -630,7 +567,7 @@
           title: "Sycophant",
           badge: "🥇",
           films,
-          tierOnlyFilms: films.filter((film) => film.rank > completionistRank),
+          checklist: films.filter((film) => film.rank > completionistRank),
           personaTitle: ui("{personaName} Sycophant", {
             personaName: listName,
           }),
@@ -758,7 +695,7 @@
           celebration: t.celebration,
           invitation: t.invitation,
           films: [],
-          tierOnlyFilms: [],
+          checklist: [],
           watchedCount: Math.min(t.current, t.target),
           total: t.target,
           earned,
@@ -1056,7 +993,7 @@
   };
 
   /**
-   * Evaluates dynamic qualification for all curated collections and their three tiers.
+   * Evaluates dynamic qualification for all curated collections and their medals.
    * @param {Object} [archive] Hydrated archive.
    * @returns {CollectionTrophyProgress[]} Curated collection trophies with active qualification.
    */
@@ -1161,58 +1098,40 @@
   };
 
   /**
-   * Reports the primary curation tier for a film within a curated collection.
-   * @param {CollectionTrophyProgress|string|null} collectionOrId Curated collection trophy or identifier.
-   * @param {string|CollectionTrophyProgress|null} filmId Film identifier or canonical UUID.
-   * @returns {TrophyTierKey|null} Primary tier ('essentialist', 'completionist', 'sycophant'), or null.
+   * Finds a film's guide entry, with the sections that list it, in a curated collection trophy.
+   * @param {CollectionTrophyProgress|null} trophy Curated collection trophy from getCollectionTrophy().
+   * @param {string} filmId Canonical film UUID.
+   * @returns {TrophyWorkProgress|null} The guide entry, or null for a work outside the guide.
    */
-  window.getCollectionFilmTier = function (collectionOrId, filmId) {
-    if (!collectionOrId || !filmId) return null;
-    let col = null;
-    let targetFilmId = "";
-    if (
-      typeof collectionOrId === "object" &&
-      /** @type {any} */ (collectionOrId).tiers
-    ) {
-      col = /** @type {CollectionTrophyProgress} */ (collectionOrId);
-      targetFilmId = String(filmId);
-    } else if (
-      typeof filmId === "object" &&
-      /** @type {any} */ (filmId).tiers
-    ) {
-      col = /** @type {CollectionTrophyProgress} */ (filmId);
-      targetFilmId = String(collectionOrId);
-    } else {
-      const col1 = window.getCollectionTrophy(null, String(collectionOrId));
-      if (col1) {
-        col = col1;
-        targetFilmId = String(filmId);
-      } else {
-        const col2 = window.getCollectionTrophy(null, String(filmId));
-        if (col2) {
-          col = col2;
-          targetFilmId = String(collectionOrId);
-        }
-      }
-    }
-    if (!col || !col.tiers || !targetFilmId) return null;
-
-    if (col.tiers.essentialist.films.some((f) => f.id === targetFilmId)) {
-      return "essentialist";
-    }
-    if (
-      col.tiers.completionist.tierOnlyFilms.some((f) => f.id === targetFilmId)
-    ) {
-      return "completionist";
-    }
-    if (col.tiers.sycophant.tierOnlyFilms.some((f) => f.id === targetFilmId)) {
-      return "sycophant";
-    }
-    return null;
+  window.getCollectionGuideFilm = function (trophy, filmId) {
+    return trophy?.guideFilms?.find((film) => film.id === filmId) || null;
   };
 
   /**
-   * Collects all earned persona titles unlocked by an archive across curated collections.
+   * Lists every curated guide that flags a film, for editorial context outside the trophy pages.
+   * @param {string} filmId Canonical film UUID.
+   * @returns {FilmGuideMembership[]} Guides in bundle order; empty for a work in no guide.
+   */
+  window.collectionGuidesForFilm = function (filmId) {
+    if (!filmId) return [];
+    return window.collectionTrophiesRegistry.flatMap((def) => {
+      const film = def.films.find((entry) => entry.id === filmId);
+      const sections = film ? filmGuideSections(film) : [];
+      return sections.length
+        ? [
+            {
+              title: def.title,
+              entityType: def.entityType,
+              entityId: def.entityId,
+              sections,
+            },
+          ]
+        : [];
+    });
+  };
+
+  /**
+   * Collects the highest persona title earned in each collection, as shown on its coin.
    * @param {Object} [archive] Hydrated archive.
    * @returns {EarnedPersonaTitle[]} Earned persona milestones.
    */

@@ -519,9 +519,6 @@ window.OSKARS_HYDRATION_CACHE_INVALIDATING_MUTATIONS = [
   "setSupabaseFilmMetadata",
   "persistSupabaseFilmCredits",
   "setSupabasePersonPortrait",
-  "mergeSupabaseFilms",
-  "mergeSupabasePeople",
-  "deleteSupabaseFilmPermanently",
 ];
 
 window.OSKARS_HYDRATION_CACHE_INVALIDATING_MUTATIONS.forEach((name) => {

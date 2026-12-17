@@ -26,7 +26,7 @@
    * Persists TMDB-sourced crew for one film/role into the shared credits
    * catalog, mirroring the Google Sheets importer's own
    * find-or-create-person-then-insert-credit pattern
-   * (src/imports/google-sheets-supabase-import.js) so a nomination confirmed
+   * (the curator's data-tools/google-sheets-supabase-import.js) so a nomination confirmed
    * with a TMDB-suggested recipient benefits every future viewer, not just
    * this session. `credits` has no update grant for `authenticated` (a
    * shared, append-only catalog fact). Conflict-ignoring inserts create missing

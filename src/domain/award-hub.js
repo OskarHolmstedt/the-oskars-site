@@ -4,12 +4,11 @@
   /**
    * Derives period choices and annual continuation cards without creating ballots.
    * @param {SupabaseWatchedRow[]} watched Watched films joined with metadata.
-   * @param {Object[]} awards Saved personal award scopes and nominations.
-   * @param {SupabaseAwardReview[]} reviews Annual category outcomes.
+   * @param {AwardProgressRow[]} progress Saved ceremony progress, counted against categories.
    * @param {string[]} categories Current ordered ceremony categories.
    * @returns {{periods: Object[], continuing: Object[], completed: Object[]}} Period choices and saved annual progress.
    */
-  window.buildAwardHub = function (watched, awards, reviews, categories) {
+  window.buildAwardHub = function (watched, progress, categories) {
     let scopes = new Map();
     function scope(type, key) {
       let id = `${type}:${key}`;
@@ -45,26 +44,12 @@
       centuries: "century",
       allTime: "alltime",
     };
-    for (let award of awards) {
-      let type = types[award.scope_type];
+    for (let row of progress) {
+      let type = types[row.scope_type];
       if (!type) continue;
-      let key = type === "alltime" ? "alltime" : String(award.scope);
-      let period = scope(type, key);
-      period.nominationCount += (award.personal_nominations || []).length;
-      if (type !== "year")
-        period.reviewed = Object.keys(award.category_reviews || {}).filter(
-          (category) => categories.includes(category),
-        ).length;
-    }
-    let reviewedByYear = new Map();
-    let allowed = new Set(categories);
-    for (let review of reviews) {
-      if (!allowed.has(review.category)) continue;
-      let key = String(review.year);
-      let set = reviewedByYear.get(key) || new Set();
-      set.add(review.category);
-      reviewedByYear.set(key, set);
-      scope("year", key).reviewed = set.size;
+      let period = scope(type, type === "alltime" ? "alltime" : row.scope);
+      period.nominationCount = row.nomination_count;
+      period.reviewed = row.reviewed_count;
     }
     let periods = [...scopes.values()]
       .map((period) => ({

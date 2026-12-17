@@ -282,21 +282,11 @@
     },
     "Reload page": { sv: "Ladda om sidan" },
     "Go to home": { sv: "Gå till startsidan" },
-    Diagnostics: { sv: "Diagnostik" },
-    "This in-memory log is limited to this page and redacts sensitive values.":
-      {
-        sv: "Den här loggen finns bara på sidan och döljer känsliga värden.",
-      },
-    "Export diagnostic log": { sv: "Exportera diagnostiklogg" },
     "Not watched": { sv: "Inte sedd" },
     Trophies: { sv: "Troféer" },
     "Trophy cabinet": { sv: "Troféskåp" },
     "Director cabinet": { sv: "Regissörsskåp" },
     "Other trophies": { sv: "Övriga troféer" },
-    "Three-tier cinephile milestones: Essentialist, Completionist, and Sycophant.":
-      {
-        sv: "Cinefila milstolpar i tre nivåer: Essentialist, Completionist och Sykofant.",
-      },
     "Collection Trophies": { sv: "Samlingstroféer" },
     "Collection trophy progress": { sv: "Framsteg för samlingstroféer" },
     "Trophy in progress": { sv: "Trofé påbörjad" },
@@ -315,17 +305,36 @@
     Completionist: { sv: "Completionist" },
     Sycophant: { sv: "Sykofant" },
     Essential: { sv: "Essentiell" },
-    Canon: { sv: "Kanon" },
-    Expanded: { sv: "Utökad" },
-    Milestone: { sv: "Milstolpe" },
-    "The Essentials · Curated artistic landmark": {
-      sv: "De essentiella · Kurerat konstnärligt landmärke",
+    Essentials: { sv: "Essentiella verk" },
+    "Essential work": { sv: "Essentiellt verk" },
+    "Feature canon": { sv: "Långfilmskanon" },
+    "Notable works": { sv: "Sevärda verk" },
+    "Notable work": { sv: "Sevärt verk" },
+    "Complete guide": { sv: "Hela guiden" },
+    "All works": { sv: "Alla verk" },
+    Guide: { sv: "Guide" },
+    "Guide filter": { sv: "Guidefilter" },
+    "Filmmaker's guide": { sv: "Filmskaparens guide" },
+    "Franchise guide": { sv: "Guide till filmserien" },
+    "Collection guide": { sv: "Guide till samlingen" },
+    "Not released": { sv: "Inte släppt" },
+    "No films match this guide filter.": {
+      sv: "Inga filmer matchar detta guidefilter.",
     },
-    "Theatrical Canon · Official feature film": {
-      sv: "Biokanon · Officiell långfilm",
+    "No watchlist films match this guide filter.": {
+      sv: "Inga watchlist-filmer matchar detta guidefilter.",
     },
-    "Expanded Works · Shorts, TV, and bonus entries": {
-      sv: "Utökade verk · Kortfilmer, TV och bonusbidrag",
+    "Each filmmaker's guide awards three medals: Essentialist for the essentials, Completionist for the feature canon, and Sycophant for everything in it.":
+      {
+        sv: "Varje filmskapares guide ger tre medaljer: Essentialist för de essentiella verken, Completionist för långfilmskanonen och Sykofant för allt i guiden.",
+      },
+    "Watch every essential work.": { sv: "Se varje essentiellt verk." },
+    "Watch the whole feature canon.": { sv: "Se hela långfilmskanonen." },
+    "Watch the complete guide: essentials, feature canon and notable works.": {
+      sv: "Se hela guiden: essentiella verk, långfilmskanon och sevärda verk.",
+    },
+    "You completed the feature canon.": {
+      sv: "Du fullbordade långfilmskanonen.",
     },
     "Next: {nextTier} ({watched}/{total})": {
       sv: "Nästa: {nextTier} ({watched}/{total})",
@@ -336,34 +345,11 @@
     "{personaName} Essentialist": { sv: "{personaName} Essentialist" },
     "{personaName} Completionist": { sv: "{personaName} Completionist" },
     "{personaName} Sycophant": { sv: "{personaName} Sykofant" },
-    "{count} landmark films": { sv: "{count} milstolpefilmer" },
-    "{count} theatrical feature films": { sv: "{count} biolångfilmer" },
-    "Complete catalog · {count} works": {
-      sv: "Hela katalogen · {count} verk",
-    },
     "You mastered {personaName}'s defining masterpieces.": {
       sv: "Du bemästrade de definierande mästerverken av {personaName}.",
     },
     "Unhinged completist devotion to {personaName}.": {
       sv: "Gränslös kompletist-hängivenhet till {personaName}.",
-    },
-    "Experience the essential landmark films.": {
-      sv: "Upplev de essentiella milstolpefilmerna.",
-    },
-    "Watch all {count} official films in the theatrical canon.": {
-      sv: "Se samtliga {count} filmer i den officiella biokanonen.",
-    },
-    "Watch {count} curated landmarks.": {
-      sv: "Se {count} kurerade milstolpar.",
-    },
-    "Watch every cataloged work directed by {personaName}.": {
-      sv: "Se varje katalogiserat verk regisserat av {personaName}.",
-    },
-    "Watch every cataloged work in the {personaName} franchise.": {
-      sv: "Se varje katalogiserat verk i franchisen {personaName}.",
-    },
-    "You completed the full theatrical canon.": {
-      sv: "Du fullbordade hela biokanonen.",
     },
     "Top {rank}": { sv: "Topp {rank}" },
     "All {count} films": { sv: "Alla {count} filmer" },
@@ -386,9 +372,6 @@
       {
         sv: "Arbeta dig nedför {listName} från toppen: de {essentialist} främsta, de {completionist} främsta och sedan alla {count} filmer.",
       },
-    "Watch all features and every expanded project.": {
-      sv: "Se alla långfilmer och varje utökat projekt.",
-    },
     "Trophy earned": { sv: "Trofé intjänad" },
     "{watched} of {total} watched": { sv: "{watched} av {total} sedda" },
     "View collection": { sv: "Visa samling" },
@@ -685,13 +668,6 @@
     },
     "Official awards": { sv: "Officiella priser" },
     "Period awards": { sv: "Periodpriser" },
-    "Milestone filter": { sv: "Milstolpefilter" },
-    "No films match this milestone filter.": {
-      sv: "Inga filmer matchar detta milstolpefilter.",
-    },
-    "No watchlist films match this milestone filter.": {
-      sv: "Inga watchlist-filmer matchar detta milstolpefilter.",
-    },
     "Project status": { sv: "Projektstatus" },
     "Generator modes": { sv: "Generatorlägen" },
     "Reset filters": { sv: "Återställ filter" },
@@ -1824,7 +1800,6 @@
     "Decades in this century": { sv: "Årtionden i detta århundrade" },
     Detail: { sv: "Detalj" },
     Details: { sv: "Detaljer" },
-    "Duplicate placement": { sv: "Duplicerad placering" },
     Direct: { sv: "Direkt" },
     "Direct competition among compared films": {
       sv: "Direkt konkurrens mellan jämförda filmer",
@@ -2015,7 +1990,6 @@
     "Drag to set this collection's independent local order.": {
       sv: "Dra för att sätta denna samlingens oberoende lokala ordning.",
     },
-    "Adaptation source": { sv: "Adaptationskälla" },
     "Noir, courtroom drama, rewatch": { sv: "Noir, rättssaldrama, omsedd" },
     "Full rankings": { sv: "Full rankning" },
     Includes: { sv: "Innehåller" },
@@ -2329,7 +2303,6 @@
     Place: { sv: "Placering" },
     Platform: { sv: "Plattform" },
     Previous: { sv: "Föregående" },
-    "Primary country": { sv: "Primärt land" },
     "Progression table": { sv: "Progressionstabell" },
     Progression: { sv: "Progression" },
     Project: { sv: "Projekt" },
@@ -2437,7 +2410,6 @@
     Confidence: { sv: "Säkerhet" },
     Exact: { sv: "Exakt" },
     "Exact rating": { sv: "Exakt betyg" },
-    "Missing metadata": { sv: "Saknad metadata" },
     Coverage: { sv: "Täckning" },
     "TMDB ID": { sv: "TMDB-ID" },
     Result: { sv: "Resultat" },
@@ -2518,7 +2490,6 @@
     "Review / comment": { sv: "Text / kommentar" },
     Rewatchlist: { sv: "Omtittningslista" },
     Runtime: { sv: "Speltid" },
-    "Runtime (minutes)": { sv: "Speltid (minuter)" },
     Save: { sv: "Spara" },
     "Save changes": { sv: "Spara ändringar" },
     "Separate tags with commas.": { sv: "Separera taggar med kommatecken." },
@@ -2530,7 +2501,6 @@
       sv: "Poäng delat med maximal möjlig poäng",
     },
     Screenplay: { sv: "Manus" },
-    "Screenplay type": { sv: "Manustyp" },
     Screenplays: { sv: "Manus" },
     Search: { sv: "Sök" },
     "Search other films": { sv: "Sök andra filmer" },
@@ -2689,7 +2659,6 @@
     unresolved: { sv: "olösta" },
     Unset: { sv: "Ej satt" },
     URL: { sv: "URL" },
-    "Poster URL": { sv: "Poster-URL" },
     Unknown: { sv: "Okänt" },
     "Unknown year": { sv: "okänt år" },
     View: { sv: "Vy" },
@@ -2930,7 +2899,6 @@
       sv: "{parsed} tolkade, {added} tillagda, {merged} sammanslagna",
     },
     "watchlist metadata": { sv: "watchlist-metadata" },
-    metadata: { sv: "metadata" },
     items: { sv: "objekt" },
     queue: { sv: "kö" },
     Reason: { sv: "Anledning" },
@@ -2953,9 +2921,6 @@
     "Copy failed": { sv: "Kopiering misslyckades" },
     "Could not load data tools": { sv: "Kunde inte ladda dataverktyg" },
     "Import from Google Sheets": { sv: "Importera från Google Sheets" },
-    "Signing in and fetching your Sheet...": {
-      sv: "Loggar in och hämtar ditt Sheet...",
-    },
     // Year ranking and annual awards
     "Year not found": { sv: "Året hittades inte" },
     "Rate {year}": { sv: "Betygsätt {year}" },

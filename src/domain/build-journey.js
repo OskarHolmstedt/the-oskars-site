@@ -19,6 +19,14 @@
     return total ? Math.round((done / total) * 100) : 100;
   }
 
+  function annualReviewCounts(awardProgress) {
+    return new Map(
+      awardProgress
+        .filter((row) => row.scope_type === "years")
+        .map((row) => [row.scope, row.reviewed_count]),
+    );
+  }
+
   function representativeFilms(rows, rankingPositionByFilmId, limit = 5) {
     rows.forEach((row) => {
       if (!row.films) return;
@@ -67,14 +75,14 @@
    * Derives every populated watched year in chronological order.
    * @param {SupabaseWatchedRow[]} watchedRows Watched rows joined with films.
    * @param {SupabaseRankingEntry[]} rankingEntries Entries from independently stored yearly rankings.
-   * @param {SupabaseAwardReview[]} awardReviews Annual category outcomes.
+   * @param {AwardProgressRow[]} awardProgress Annual ceremony progress, counted against categoryNames.
    * @param {string[]} categoryNames Ordered annual award categories.
    * @returns {BuildYearProgress[]} Year progress rows.
    */
   window.buildJourneyYears = function (
     watchedRows = [],
     rankingEntries = [],
-    awardReviews = [],
+    awardProgress = [],
     categoryNames = [],
   ) {
     let watchedByFilmId = new Map(watchedRows.map((row) => [row.film_id, row]));
@@ -102,15 +110,7 @@
       entries.push(entry);
       rankingByYear.set(year, entries);
     });
-    let categories = new Set(categoryNames);
-    let reviewedCategoriesByYear = new Map();
-    awardReviews.forEach((review) => {
-      let year = String(review.year || "");
-      if (!watchedByYear.has(year) || !categories.has(review.category)) return;
-      let reviewed = reviewedCategoriesByYear.get(year) || new Set();
-      reviewed.add(review.category);
-      reviewedCategoriesByYear.set(year, reviewed);
-    });
+    let reviewedByYear = annualReviewCounts(awardProgress);
 
     return [...watchedByYear.keys()]
       .sort((left, right) => Number(left) - Number(right))
@@ -125,7 +125,7 @@
         let reviewedGroups = groups.filter((group) =>
           group.every((entry) => entry.rank_confirmed !== false),
         ).length;
-        let reviewedCategories = reviewedCategoriesByYear.get(year)?.size || 0;
+        let reviewedCategories = reviewedByYear.get(year) || 0;
         let rankingRows = yearRows.filter(window.supabaseRankingFilmEligible);
         let rankingReady = rankingRows.length > 0;
         let rankedIds = new Set(
@@ -274,16 +274,14 @@
    * pinpoint ranking insertion into an already-ranked year, or ceremony evaluation.
    * @param {SupabaseWatchedRow[]} watchedRows Watched rows joined with films.
    * @param {SupabaseRankingEntry[]} rankingEntries Entries from stored yearly rankings.
-   * @param {SupabaseAwardReview[]} awardReviews Annual category outcomes.
-   * @param {string[]} categoryNames Ordered annual award categories.
+   * @param {AwardProgressRow[]} awardProgress Annual ceremony progress.
    * @param {Set<string>} [dismissedCeremonyFilmIds] Film IDs dismissed from ceremony check.
    * @returns {{watched: SupabaseWatchedRow, film: SupabaseFilmRow, year: string, type: 'rate'|'rank'|'awards', reason: string}[]}
    */
   window.deriveBuildInbox = function (
     watchedRows = [],
     rankingEntries = [],
-    awardReviews = [],
-    categoryNames = [],
+    awardProgress = [],
     dismissedCeremonyFilmIds = new Set(),
   ) {
     let rankedFilmIdsByYear = new Map();
@@ -300,16 +298,7 @@
       rankingCountsByYear.set(year, (rankingCountsByYear.get(year) || 0) + 1);
     });
 
-    let reviewedCategoriesByYear = new Map();
-    let categories = new Set(categoryNames);
-    awardReviews.forEach((review) => {
-      let year = String(review.year || "");
-      if (!categories.size || categories.has(review.category)) {
-        let set = reviewedCategoriesByYear.get(year) || new Set();
-        set.add(review.category);
-        reviewedCategoriesByYear.set(year, set);
-      }
-    });
+    let reviewedByYear = annualReviewCounts(awardProgress);
 
     let sortedWatches = [...watchedRows].sort((left, right) => {
       let dLeft = left.date_watched || left.updated_at || "";
@@ -347,8 +336,7 @@
             reason: `Slot into ${year}`,
           });
         } else {
-          let ceremonyStarted =
-            (reviewedCategoriesByYear.get(year)?.size || 0) > 0;
+          let ceremonyStarted = (reviewedByYear.get(year) || 0) > 0;
           if (ceremonyStarted && !dismissedCeremonyFilmIds.has(row.film_id)) {
             inbox.push({
               watched: row,

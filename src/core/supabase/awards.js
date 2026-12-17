@@ -294,24 +294,80 @@
     if (error) throw error;
   };
 
+  // Computes read_award_progress()'s rows from paged table reads for the
+  // window before its migration (20261214120000) is deployed. Remove this
+  // fallback once hosted has the function.
+  async function pagedAwardProgress(client, categories, annualOnly) {
+    let fetchAll = window.supabaseWorkspaceContext.fetchAllSupabaseRows;
+    let [reviews, awards] = await Promise.all([
+      fetchAll((count) =>
+        client
+          .from("award_reviews")
+          .select("year, category", count ? { count: "exact" } : undefined)
+          .order("year")
+          .order("category"),
+      ),
+      annualOnly
+        ? []
+        : fetchAll((count) =>
+            client
+              .from("personal_awards")
+              .select(
+                "scope, scope_type, category_reviews, personal_nominations(id)",
+                count ? { count: "exact" } : undefined,
+              )
+              .order("id"),
+          ),
+    ]);
+    let allowed = new Set(categories);
+    let rows = new Map();
+    function row(scopeType, scope) {
+      let id = `${scopeType}:${scope}`;
+      if (!rows.has(id))
+        rows.set(id, {
+          scope_type: scopeType,
+          scope,
+          nomination_count: 0,
+          reviewed_count: 0,
+        });
+      return rows.get(id);
+    }
+    for (let award of awards) {
+      let entry = row(award.scope_type, award.scope);
+      entry.nomination_count = (award.personal_nominations || []).length;
+      if (award.scope_type !== "years")
+        entry.reviewed_count = Object.keys(award.category_reviews || {}).filter(
+          (category) => allowed.has(category),
+        ).length;
+    }
+    for (let review of reviews)
+      if (allowed.has(review.category))
+        row("years", String(review.year)).reviewed_count += 1;
+    return [...rows.values()];
+  }
+
   /**
-   * Loads every annual category outcome for the signed-in user. Build uses this
-   * one batched read across all years instead of issuing one query per category
-   * per year through supabaseAnnualAwardReviewProgress().
-   * @returns {Promise<SupabaseAwardReview[]>}
+   * Loads the signed-in user's progress for every saved or reviewed ceremony:
+   * its nomination count and how many of the given categories have an outcome.
+   * @param {string[]} categories Ordered ceremony categories that count toward progress.
+   * @param {{annualOnly?: boolean}} [options] annualOnly returns only annual ceremonies, letting the pre-migration fallback skip personal awards.
+   * @returns {Promise<AwardProgressRow[]>} One row per ceremony scope.
    */
-  window.loadSupabaseAwardReviews = async function () {
+  window.loadSupabaseAwardProgress = async function (
+    categories,
+    { annualOnly = false } = {},
+  ) {
     let ready = await window.ensureSupabaseClient();
     if (!ready) throw new Error("Supabase not configured.");
     let authState = await window.resolveSupabaseAuthState();
     if (authState.status !== "signed-in") return [];
-    let { data, error } = await ready.client
-      .from("award_reviews")
-      .select("year, category, status, reviewed_at")
-      .order("year")
-      .order("category");
-    if (error) throw error;
-    return data;
+    let rows =
+      (await window.supabaseWorkspaceContext.readProjectionRpc(
+        ready.client,
+        "read_award_progress",
+        { p_categories: categories },
+      )) || (await pagedAwardProgress(ready.client, categories, annualOnly));
+    return annualOnly ? rows.filter((row) => row.scope_type === "years") : rows;
   };
 
   /**

@@ -487,7 +487,7 @@ window.lookupTmdbPosterOptions = async function (film, fetchFn, options = {}) {
  * hint (confirmed live: querying with an off-by-one year excludes the
  * correct film entirely, it isn't just deprioritized) - a film's
  * recorded year, year-1, and year+1 are all tried in turn, matching the
- * same tolerance src/domain/supabase-metadata-batch.js's
+ * same tolerance the curator's data-tools/supabase-metadata-batch.js's
  * lookupTmdbFilmPoster already has for its own, separate search path.
  * @param {FilmRecord} film Film.
  * @param {Function} fetchFn Fetch implementation.

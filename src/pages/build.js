@@ -7,7 +7,7 @@
   let journeyYears = [];
   let currentWorkspace = null;
   let currentRanking = [];
-  let currentAwardReviews = [];
+  let currentAwardProgress = [];
   let currentInbox = [];
   let dismissedCeremonyFilmIds = new Set();
   try {
@@ -27,7 +27,7 @@
       currentRanking
         .filter((scope) => scope.scope_type === "years")
         .flatMap((scope) => scope.ranking_entries),
-      currentAwardReviews,
+      currentAwardProgress,
       categories,
     );
     currentInbox = window.deriveBuildInbox(
@@ -35,8 +35,7 @@
       currentRanking
         .filter((scope) => scope.scope_type === "years")
         .flatMap((scope) => scope.ranking_entries),
-      currentAwardReviews,
-      categories,
+      currentAwardProgress,
       dismissedCeremonyFilmIds,
     );
   }
@@ -886,14 +885,19 @@
       return;
     }
     try {
-      let [workspace, ranking, awardReviews] = await Promise.all([
+      let [workspace, ranking, awardProgress] = await Promise.all([
         window.loadSupabaseWorkspace({ parts: ["watched"] }),
         window.loadSupabaseStoredRankings(),
-        window.loadSupabaseAwardReviews(),
+        window.loadSupabaseAwardProgress(
+          window.getOrderedCategories?.() || [],
+          {
+            annualOnly: true,
+          },
+        ),
       ]);
       currentWorkspace = workspace;
       currentRanking = ranking;
-      currentAwardReviews = awardReviews;
+      currentAwardProgress = awardProgress;
       updateJourneyState();
       render();
       loadCollectionCeremonies();

@@ -1784,7 +1784,7 @@
     return raw;
   }
 
-  // Exposed for src/imports/google-sheets-supabase-import.js (issue #469) -
+  // Exposed for the curator's data-tools/google-sheets-supabase-import.js (#469) -
   // that file reuses this OAuth/fetch plumbing directly rather than
   // duplicating it, but writes to Supabase instead of merging into
   // window.state (issue #565). No behavior change to any of these
