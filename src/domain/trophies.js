@@ -134,7 +134,7 @@
 
   /**
    * Applies curated collection trophy rows, each with its complete curator film list and guide flags, to the local registry.
-   * @param {CollectionTrophyRow[]} rows Trophy rows from the bundled curator copy.
+   * @param {CollectionTrophyRow[]} rows Trophy rows from Supabase, this browser's cached copy of them, or the generated bundle.
    * @returns {void}
    */
   window.applyCollectionTrophies = function (rows) {
@@ -169,8 +169,12 @@
     });
   };
 
-  if (Array.isArray(window.BUNDLED_COLLECTION_TROPHIES)) {
-    window.applyCollectionTrophies(window.BUNDLED_COLLECTION_TROPHIES);
+  // src/core/collection-trophies-source.js settles live or cached rows first;
+  // the generated bundle is the fallback when neither is available.
+  const curatedTrophyRows =
+    window.LIVE_COLLECTION_TROPHIES || window.BUNDLED_COLLECTION_TROPHIES;
+  if (Array.isArray(curatedTrophyRows)) {
+    window.applyCollectionTrophies(curatedTrophyRows);
   }
 
   /**

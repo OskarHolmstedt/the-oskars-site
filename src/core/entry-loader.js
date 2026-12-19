@@ -18,6 +18,8 @@
     (["localhost", "127.0.0.1", ""].includes(window.location.hostname)
       ? String(Date.now())
       : "");
+  // Trophy pages load this instead of the bundle; see loadDependency().
+  const COLLECTION_TROPHY_SOURCE = "src/core/collection-trophies-source.js";
   let pageEntries = new Set([
     "home",
     "data",
@@ -606,7 +608,7 @@
       entry,
     )
       ? [
-          "src/generated/bundled-collection-trophies.js",
+          COLLECTION_TROPHY_SOURCE,
           "src/domain/trophies.js",
           "src/ui/trophies.js",
         ]
@@ -981,6 +983,38 @@
     });
     loadedScripts.set(path, pending);
     return pending;
+  }
+
+  /** @type {Promise<void>|null} */
+  let collectionTrophiesReady = null;
+  /**
+   * Starts settling which trophy rows the page gets (live, cached or bundled).
+   * Trophy pages start it once Supabase is configured, so its network read
+   * overlaps the remaining script loads instead of following them.
+   * @returns {Promise<void>} Resolves when rows are ready for trophies.js.
+   */
+  function startCollectionTrophies() {
+    if (!collectionTrophiesReady) {
+      collectionTrophiesReady = loadScript(COLLECTION_TROPHY_SOURCE).then(() =>
+        window.resolveCollectionTrophies(() =>
+          loadScript("src/generated/bundled-collection-trophies.js"),
+        ),
+      );
+      // Awaited where the source sits in the dependency order, which reports a failure.
+      collectionTrophiesReady.catch(() => {});
+    }
+    return collectionTrophiesReady;
+  }
+
+  /**
+   * Loads one page dependency; the trophy source also waits for its rows.
+   * @param {string} path Script path relative to the app root.
+   * @returns {Promise<void>} Resolves when the script (and any trophy rows) are ready.
+   */
+  function loadDependency(path) {
+    return path === COLLECTION_TROPHY_SOURCE
+      ? startCollectionTrophies()
+      : loadScript(path);
   }
 
   function renderBlockedMessage(heading, detail) {
@@ -1561,6 +1595,8 @@
     await loadScript("src/ui/page-utils.js");
     await loadScript("supabase.config.js", true);
     await loadScript("src/core/supabase-client.js");
+    if (pageDependencies.includes(COLLECTION_TROPHY_SOURCE))
+      startCollectionTrophies();
     for (let area of supabaseAreasByEntry[entry])
       await loadScript(`src/core/supabase/${area}.js`);
     /**
@@ -1731,7 +1767,7 @@
       window.configureFocusedShell(async () => {
         await loadScript("src/generated/bundled-official-results.js");
         await loadScript("src/domain/supabase-legacy-hydration.js");
-        for (let dependency of dependencies) await loadScript(dependency);
+        for (let dependency of dependencies) await loadDependency(dependency);
       });
     }
     if (window.OSKARS_STATS_COMPACT) {
@@ -1742,15 +1778,15 @@
     if (entry === "film") {
       /** Loads the curated trophy guides, which the film page names after its first render. @returns {Promise<void>} Resolves when window.collectionGuidesForFilm is defined. */
       window.ensureCollectionGuides = async () => {
-        await loadScript("src/generated/bundled-collection-trophies.js");
+        await loadDependency(COLLECTION_TROPHY_SOURCE);
         await loadScript("src/domain/trophies.js");
       };
     }
     window.renderSiteHeader?.();
     if (supabaseBackedEntries.has(entry)) {
-      for (let dependency of pageDependencies) await loadScript(dependency);
+      for (let dependency of pageDependencies) await loadDependency(dependency);
     } else {
-      for (let dependency of pageDependencies) await loadScript(dependency);
+      for (let dependency of pageDependencies) await loadDependency(dependency);
       if (["film", "period", "data", "completion"].includes(entry))
         await loadScript("src/ui/storage-status.js");
       // Data imports retain the serialized full-account apply boundary.
