@@ -207,6 +207,17 @@
   function importRatings(rows, report) {
     let archiveRecords = window.importArchiveSourceRecords();
     let archiveLookup = buildLookup(archiveRecords);
+    let archiveRecordsByKey = new Map();
+    archiveRecords.forEach((record) => {
+      keysFor(record).forEach((key) => {
+        let bucket = archiveRecordsByKey.get(key);
+        if (!bucket) {
+          bucket = [];
+          archiveRecordsByKey.set(key, bucket);
+        }
+        bucket.push(record);
+      });
+    });
     let otherLookup = buildLookup(window.state.watchedOther || []);
     let importedKeys = new Set();
 
@@ -232,15 +243,16 @@
       let validYear = /^\d{4}$/.test(year);
 
       if (archive) {
-        let targetKeys = new Set(keysFor(archive));
-        archiveRecords
-          .filter((record) =>
-            keysFor(record).some((key) => targetKeys.has(key)),
-          )
-          .forEach((record) => {
-            applyViewingFacts(record, row);
-            window.enrichPersonalRecordFromSharedArchive?.(record, "film");
-          });
+        let matchedRecords = new Set();
+        keysFor(archive).forEach((key) => {
+          (archiveRecordsByKey.get(key) || []).forEach((record) =>
+            matchedRecords.add(record),
+          );
+        });
+        matchedRecords.forEach((record) => {
+          applyViewingFacts(record, row);
+          window.enrichPersonalRecordFromSharedArchive?.(record, "film");
+        });
         report.watchedArchiveMerged += 1;
       } else if (existingOther) {
         applyViewingFacts(existingOther, row);

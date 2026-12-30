@@ -1,61 +1,12 @@
 /**
- * @file Reshapes the raw Supabase rows from
- * `window.loadSupabaseLegacyHydrationSource()` into the same `window.state`
- * shape (`state.years`, `state.watchedOther`, `state.watchlist`, and profile name)
- * the established page controllers already expect - so their
- * existing, already-tested rendering logic (and `rebuildAggregates()`,
- * `rebuildPeopleIndex()`, `rebuildFranchiseIndex()`, all pure functions over
- * `window.state`) keeps working unmodified, just fed by Supabase data
- * instead of Firestore/IndexedDB (issues #438, #440). It also builds the
- * existing shared-film discovery contract from Supabase catalog rows. Pure
- * and Node-testable - no Supabase client, no DOM.
- *
- * Deliberately does not populate `state.projects`,
- * `state.entityNotes`, `state.localRanks`,
- * `state.declinedOfficialWatchlistAdds`, `state.franchiseLinks`,
- * `state.rejectedPersonAliases`, or `state.opinionRebuildSession` - each
- * either has no Supabase table yet or belongs to a collection-page cutover
- * tracked separately by issue #439.
+ * @file Pure row-to-domain-record projections for Supabase rows (`films`,
+ * `watched`, `watchlist`, `rankings`, `personal_awards`, `franchises`,
+ * `people`). Used by direct-read pages, compact projections, and on-demand
+ * focused-shell archive loads. Pure and Node-testable — no Supabase client,
+ * no DOM, no `window.load` shim.
  */
 
 (function () {
-  /**
-   * Returns the state that the entry loader has already hydrated from
-   * Supabase. This preserves established controller startup calls without
-   * installing the IndexedDB-backed persistence module on hydrated routes.
-   * @returns {Promise<Object>} The current hydrated application state.
-   */
-  window.load = async function () {
-    return window.state;
-  };
-
-  /**
-   * Reports whether a film is a non-feature title ("Shorts, docs & TV"):
-   * its type is set and isn't "Film", and the viewer hasn't ranked it
-   * anywhere. A ranked TV film or anthology stays in the ranked archive, since
-   * its type is a classification, not a reason to exclude it. A watchlisted
-   * or unseen film has no rank, so for it the type alone decides.
-   * read_film_catalog_page() applies the same rule in SQL.
-   * @param {FilmRecord} film Watched film, watchlist item, or catalog record.
-   * @returns {boolean} Whether the film is a non-feature title.
-   */
-  window.isNonFeatureFilm = function (film) {
-    let type = String(film?.type || "")
-      .trim()
-      .toLowerCase();
-    if (!type || type === "film") return false;
-    let runtime = Number(
-      film?.runtimeMinutes || film?.["runtime_minutes"] || 0,
-    );
-    if (type === "short" && runtime > 40) return false;
-    return !(
-      Number(film.allTimeRank) > 0 ||
-      Number(film.yearRank) > 0 ||
-      Number(film.decadeRank) > 0 ||
-      Number(film.centuryRank) > 0
-    );
-  };
-
   /**
    * Reshapes the shared Supabase film catalog into the discovery archive
    * contract used by period Shared view, global search, and preview pages.
@@ -290,7 +241,7 @@
    * @param {{byId: Map, chainFor: function}} chains From `buildFranchiseChains`.
    * @returns {Object|null}
    */
-  window.supabaseLegacyHydrationFilmFromWatched = function (row, chains) {
+  window.projectSupabaseWatchedFilm = function (row, chains) {
     if (!row?.films) return null;
     let record = reshapeSharedFilmFields(row.films, chains);
     record.supabaseWatchedId = row.id;
@@ -332,7 +283,7 @@
    * @param {{byId: Map, chainFor: function}} chains From `buildFranchiseChains`.
    * @returns {Object|null}
    */
-  window.supabaseLegacyHydrationWatchlistItem = function (row, index, chains) {
+  window.projectSupabaseWatchlistItem = function (row, index, chains) {
     if (!row?.films) return null;
     let shared = reshapeSharedFilmFields(row.films, chains);
     return {
@@ -387,12 +338,12 @@
    * @param {Object} source Result of `window.loadSupabaseLegacyHydrationSource()`.
    * @returns {{years: Object, watchedOther: Object[], watchlist: Object[], personPortraits: Record<string, PosterRecord>, personSupabaseIds: Record<string, string>, publicProfileDisplayName: string}}
    */
-  window.buildLegacyStateFromSupabaseHydration = function (source) {
+  window.projectSupabaseArchiveState = function (source) {
     let chains = buildFranchiseChains(source.franchises);
     let filmsBySupabaseId = new Map();
 
     (source.watched || []).forEach((row) => {
-      let film = window.supabaseLegacyHydrationFilmFromWatched(row, chains);
+      let film = window.projectSupabaseWatchedFilm(row, chains);
       if (film) filmsBySupabaseId.set(film.supabaseFilmId, film);
     });
 
@@ -509,7 +460,7 @@
         let index = rankedIndexById.has(row.id)
           ? rankedIndexById.get(row.id)
           : null;
-        return window.supabaseLegacyHydrationWatchlistItem(row, index, chains);
+        return window.projectSupabaseWatchlistItem(row, index, chains);
       })
       .filter(Boolean);
 

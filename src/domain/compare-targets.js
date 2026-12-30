@@ -6,6 +6,47 @@
  * src/pages/compare.js renders. Pure data; no HTML.
  */
 (function () {
+  let directArchive = null;
+
+  /** Registers or clears a direct-read Supabase archive for Compare helpers. @param {Object|null} archive Direct compare archive. */
+  window.setCompareDirectArchive = function (archive) {
+    directArchive = archive || null;
+  };
+
+  /** Resolves a film by UUID or legacy id from the direct archive or window.state. @param {string} id Film id. @returns {FilmRecord|null} */
+  window.compareFilmById = function (id) {
+    if (directArchive) return directArchive.filmLookup?.get(id) || null;
+    return window.findFilmById?.(id) || state.filmsById?.[id] || null;
+  };
+
+  /** Lists all watched films from the direct archive or window.state. @returns {FilmRecord[]} */
+  window.compareAllFilms = function () {
+    if (directArchive) return directArchive.films || [];
+    return Object.values(state.filmsById || {});
+  };
+
+  /** Resolves a person by id or normalized name from the direct archive or window.state. @param {string} id Person id. @returns {PersonRecord|null} */
+  window.comparePersonById = function (id) {
+    if (directArchive) return directArchive.personLookup?.get(id) || null;
+    return (window.ensurePeopleIndex?.() || state.peopleById || {})[id] || null;
+  };
+
+  /** Resolves a tag record from the direct archive or window.state. @param {string} name Tag name. @returns {Object|null} */
+  window.compareTagByName = function (name) {
+    if (directArchive) {
+      return (
+        directArchive.tagsByName?.get(String(name || "").toLowerCase()) || null
+      );
+    }
+    return window.tagRecord?.(name) || null;
+  };
+
+  /** Lists watchlist items from the direct archive or window.state. @returns {WatchlistItem[]} */
+  window.compareSourceWatchlist = function () {
+    if (directArchive) return directArchive.watchlist || [];
+    return state.watchlist || [];
+  };
+
   function label(text) {
     return (window.uiText || ((value) => value))(text);
   }
@@ -54,13 +95,15 @@
   // `addToPeriod`); `filmId` is accepted for persisted snapshots that predate
   // that shape. This is the one place the fallback lives.
   function periodEntryFilm(entry) {
-    return state.filmsById?.[entry.filmId || entry.id];
+    return window.compareFilmById(entry.filmId || entry.id);
   }
 
   function withRatingStatistics(target) {
     if (!target) return null;
     target.ratingStatistics = window.collectionRatingStatistics(
-      (target.filmIds || []).map((id) => state.filmsById?.[id]).filter(Boolean),
+      (target.filmIds || [])
+        .map((id) => window.compareFilmById(id))
+        .filter(Boolean),
     );
     return target;
   }
@@ -70,7 +113,7 @@
     let type = parts[0] || "alltime";
     let key = parts.slice(1).join(":") || "alltime";
     let pageType = window.periodPageType(type);
-    let periods = state.periods || {};
+    let periods = directArchive ? directArchive.periods : state.periods || {};
     let period =
       pageType === "year"
         ? periods.years?.[key]
@@ -121,7 +164,7 @@
     let id = String(target?.id || "").trim();
     if (!type || !id) return null;
     if (type === "film") {
-      let film = window.findFilmById(id);
+      let film = window.compareFilmById(id);
       if (!film) return null;
       let stats = window.calculateAwardStats(film.awards || []);
       return withRatingStatistics({
@@ -143,10 +186,19 @@
       });
     }
     if (type === "person") {
-      let person = (window.ensurePeopleIndex?.() || state.peopleById || {})[id];
+      let person = window.comparePersonById(id);
       if (!person) return null;
       let rawScope = options.scoreScope || "year";
       let scoreScope = rawScope === "alltime" ? "allTime" : rawScope;
+      let directorWatchlistIds = (person.professions || []).includes("Director")
+        ? directArchive
+          ? trimmedUniqueValues(person.watchlistIds || [])
+          : trimmedUniqueValues(
+              (window.watchlistItemsByDirector?.(person.name) || []).map(
+                (item) => item.id || window.watchlistItemId?.(item),
+              ),
+            )
+        : [];
       return withRatingStatistics({
         type,
         id: person.id,
@@ -154,13 +206,7 @@
         url: window.personPageUrl(person.id),
         record: person,
         filmIds: trimmedUniqueValues(person.filmIds || []),
-        watchlistIds: (person.professions || []).includes("Director")
-          ? trimmedUniqueValues(
-              (window.watchlistItemsByDirector?.(person.name) || []).map(
-                (item) => item.id || window.watchlistItemId?.(item),
-              ),
-            )
-          : [],
+        watchlistIds: directorWatchlistIds,
         metrics: {
           films: person.filmIds?.length || 0,
           wins: person.stats?.wins || 0,
@@ -174,6 +220,37 @@
       });
     }
     if (type === "franchise") {
+      if (directArchive) {
+        let entry = directArchive.franchisesById?.[id];
+        if (!entry?.franchise) return null;
+        let franchise = entry.franchise;
+        let completion = entry.completion;
+        return withRatingStatistics({
+          type,
+          id: franchise.id,
+          displayName: franchise.name,
+          url: window.franchisePageUrl(franchise.id),
+          record: franchise,
+          filmIds: trimmedUniqueValues(
+            (entry.films || []).map((film) => film.id),
+          ),
+          watchlistIds: trimmedUniqueValues(
+            (entry.watchlist || []).map(
+              (item) => item.id || window.watchlistItemId?.(item),
+            ),
+          ),
+          metrics: {
+            films:
+              completion?.total ||
+              (entry.films || []).length + (entry.watchlist || []).length,
+            watched: completion?.watchedCount || (entry.films || []).length,
+            watchlist:
+              completion?.watchlistCount || (entry.watchlist || []).length,
+            completion: completion ? `${completion.percent}%` : "",
+            children: franchise.childIds?.length || 0,
+          },
+        });
+      }
       let franchise = (window.ensureFranchiseIndex?.() ||
         state.franchisesById ||
         {})[id];
@@ -206,7 +283,7 @@
       });
     }
     if (type === "tag") {
-      let tag = window.tagRecord?.(id);
+      let tag = window.compareTagByName(id);
       if (!tag) return null;
       return withRatingStatistics({
         type,
@@ -228,6 +305,29 @@
       });
     }
     if (type === "project") {
+      if (directArchive) {
+        let entry = directArchive.projectsById?.get(id);
+        if (!entry?.project) return null;
+        let watchedCount = entry.filmIds.length;
+        let total = watchedCount + entry.watchlistIds.length;
+        return withRatingStatistics({
+          type,
+          id: entry.project.id,
+          displayName: entry.project.name,
+          url: window.projectPageUrl(entry.project.id),
+          record: entry.project,
+          filmIds: trimmedUniqueValues(entry.filmIds),
+          watchlistIds: trimmedUniqueValues(entry.watchlistIds),
+          metrics: {
+            films: total,
+            watched: watchedCount,
+            watchlist: entry.watchlistIds.length,
+            completion: total
+              ? `${Math.round((watchedCount / total) * 100)}%`
+              : "0%",
+          },
+        });
+      }
       let project = window.findProjectById?.(id);
       if (!project) return null;
       let sets = projectFilmSets(project);
@@ -246,8 +346,18 @@
     if (type === "category") {
       let categories = window.getOrderedCategories?.() || [];
       if (!categories.includes(id)) return null;
-      let films = window.filmsForAwardCategory(id);
-      let entries = window.awardCategoryEntries(id);
+      let films = directArchive
+        ? directArchive.films.filter((film) =>
+            (film.awards || []).some((award) => award.category === id),
+          )
+        : window.filmsForAwardCategory(id);
+      let entries = directArchive
+        ? films.flatMap((film) =>
+            (film.awards || [])
+              .filter((award) => award.category === id)
+              .map((award) => ({ film, award })),
+          )
+        : window.awardCategoryEntries(id);
       let stats = window.calculateAwardStats(
         entries.map((entry) => entry.award),
       );
@@ -268,9 +378,11 @@
       });
     }
     if (type === "song" || type === "role") {
-      let subject = (window.ensureCreditSubjects?.() ||
-        state.creditSubjectsById ||
-        {})[id];
+      let subject = (
+        directArchive
+          ? directArchive.creditSubjectsById
+          : window.ensureCreditSubjects?.() || state.creditSubjectsById || {}
+      )?.[id];
       if (!subject || subject.type !== type) return null;
       return withRatingStatistics({
         type,
@@ -328,7 +440,7 @@
    */
   window.compareTargetFilms = function (target) {
     return (target?.filmIds || [])
-      .map((id) => state.filmsById?.[id])
+      .map((id) => window.compareFilmById(id))
       .filter(Boolean);
   };
 
@@ -339,9 +451,9 @@
    */
   window.compareTargetWatchlistItems = function (target) {
     let ids = new Set(target?.watchlistIds || []);
-    return (state.watchlist || []).filter((item) =>
-      ids.has(item.id || window.watchlistItemId?.(item)),
-    );
+    return window
+      .compareSourceWatchlist()
+      .filter((item) => ids.has(item.id || window.watchlistItemId?.(item)));
   };
 
   /**

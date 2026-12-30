@@ -1,7 +1,7 @@
 /**
  * @file Unified merge hub across Watchlist, Rewatchlist, Stashes, Watched Periods, and
  * Collections (issue #649). Unifies the hierarchical candidate-block
- * merge-sort workflow across interest tiers and watched period scopes
+ * merge-sort workflow across interest tiers, watched ratings, and decade focus
  * with a strict rating guard rail for watched films (shelf-by-shelf
  * comparisons, auto-passing non-overlapping shelves), and integrates
  * local-rank collection merges into a single multi-mode interface.
@@ -62,12 +62,12 @@
   // Watched state
   let watchedPicker = {
     rating: "",
-    scopeType: "allTime", // "allTime" | "decades" | "centuries"
-    scopeKey: "alltime",
+    selectedRatings: null,
+    decade: "",
     blockAId: "",
     blockBId: "",
   };
-  let watchedRankingLoaded = null; // { rankingId, entries }
+  let watchedCenturyFocus = "";
 
   // Collections state
   let collectionState = {
@@ -92,6 +92,15 @@
     stashPicker.stashId = window.pageQueryParam("stash") || "";
     let decadeParam = window.pageQueryParam("decade");
     watchedPicker.rating = window.pageQueryParam("rating") || "";
+    let ratingParams = new URL(window.location.href).searchParams;
+    if (ratingParams.has("ratings") || watchedPicker.rating) {
+      watchedPicker.selectedRatings = new Set(
+        (ratingParams.get("ratings") ?? watchedPicker.rating)
+          .split(",")
+          .map((key) => key.trim())
+          .filter((key) => watchedRatingKeys().includes(key)),
+      );
+    }
     if (tierParam != null) {
       let parsedTiers = tierParam
         .split(",")
@@ -110,6 +119,7 @@
     if (decadeParam) {
       watchlistPicker.decade = decadeParam;
       rewatchlistPicker.decade = decadeParam;
+      watchedPicker.decade = decadeParam;
     }
     if (
       ["watchlist", "rewatchlist", "watched", "collections", "stash"].includes(
@@ -130,8 +140,11 @@
           : typeParam === "centuries" || typeParam === "century"
             ? "centuries"
             : "allTime";
-      watchedPicker.scopeType = norm;
-      watchedPicker.scopeKey = norm === "allTime" ? "alltime" : keyParam || "";
+      if (!decadeParam && norm === "decades") {
+        watchedPicker.decade = keyParam || "";
+      } else if (!decadeParam && norm === "centuries") {
+        watchedCenturyFocus = keyParam || "";
+      }
     } else {
       mode = urlMode === "watched" ? "watched" : "watchlist";
     }
@@ -172,8 +185,26 @@
     } else if (targetMode === "watched") {
       await window.loadSupabaseWorkspace({ parts: ["watched"] });
       await window.loadWatchedOrdering();
+      if (watchedCenturyFocus) {
+        watchedPicker.decade = [
+          ...new Set(
+            window
+              .supabaseWatchedItemsInOrder()
+              .filter((row) =>
+                window.supabaseRankingEntryInScope(
+                  "centuries",
+                  watchedCenturyFocus,
+                  row,
+                ),
+              )
+              .map((row) => decadeKey(row.films?.year || 0)),
+          ),
+        ]
+          .sort()
+          .join(",");
+        watchedCenturyFocus = "";
+      }
       ensureWatchedPickerDefaults();
-      await ensureWatchedRankingLoaded();
       stashPicker.category = "watched";
       stashPicker.tier = watchedPicker.rating || "";
       try {
@@ -215,6 +246,8 @@
     if (newMode !== "watched") {
       url.searchParams.delete("type");
       url.searchParams.delete("key");
+      url.searchParams.delete("rating");
+      url.searchParams.delete("ratings");
     }
     if (
       newMode !== "watchlist" &&
@@ -222,11 +255,14 @@
       newMode !== "stash"
     ) {
       url.searchParams.delete("tier");
-      url.searchParams.delete("decade");
+      url.searchParams.delete("tiers");
     }
     window.history.replaceState({}, "", url.toString());
     try {
       await ensureDataLoadedForMode(newMode);
+      if (["watchlist", "rewatchlist", "watched"].includes(newMode)) {
+        updateBucketSelection(activePicker());
+      }
       render();
     } catch (err) {
       container.innerHTML = `<section class="detail-empty"><h2>Could not load merge mode</h2><p>${escape(err.message || String(err))}</p></section>`;
@@ -345,54 +381,92 @@
     ];
   }
 
-  function watchedBlocks() {
-    return window.loadWatchedMergeBlocks(
-      watchedPicker.scopeType,
-      watchedPicker.scopeKey,
-      undefined,
-      watchedPicker.rating,
-    );
+  function watchedRatingKeys() {
+    return Array.from({ length: 10 }, (_, index) => (10 - index) / 2)
+      .flatMap((value) =>
+        ["plus", "", "minus"].map((modifier) => `${value}|${modifier}`),
+      )
+      .concat("unrated");
   }
 
-  async function ensureWatchedRankingLoaded() {
-    let { scopeType, scopeKey } = watchedPicker;
-    let workspace = window.getSupabaseWorkspace();
-    let watched = workspace?.watched || [];
-    try {
-      if (window.prepareSupabasePeriodRanking) {
-        watchedRankingLoaded = await window.prepareSupabasePeriodRanking(
-          scopeKey,
-          scopeType,
-          watched,
-        );
-      } else {
-        watchedRankingLoaded = await window.loadSupabaseRanking(
-          scopeKey,
-          scopeType,
-        );
-      }
-    } catch (err) {
-      watchedRankingLoaded = { rankingId: null, entries: [] };
+  function bucketKeys(currentMode = mode) {
+    return currentMode === "watched"
+      ? watchedRatingKeys()
+      : window.watchlistExactTiers
+        ? window.watchlistExactTiers()
+        : ["S", "A", "B", "C", "D", "E", "F"].flatMap((tier) => [
+            tier + "+",
+            tier,
+            tier + "-",
+          ]);
+  }
+
+  function watchedRatingLabel(key) {
+    if (key === "unrated") return "Unrated";
+    let [value, modifier] = key.split("|");
+    return `${value}★${modifier === "plus" ? "+" : modifier === "minus" ? "−" : ""}`;
+  }
+
+  function watchedBlocks(rating = watchedPicker.rating) {
+    return window
+      .watchedOrderingBlocks(rating)
+      .filter((block) => matchesDecadeFocus(block, watchedPicker));
+  }
+
+  function getActiveWatchedPairs() {
+    let activeRatings = [...(watchedPicker.selectedRatings || [])];
+    let allPairs = [];
+    let allRemainders = [];
+    let allBlocks = [];
+    let unfilteredBlocks = [];
+    for (let rating of activeRatings) {
+      let blocks = window
+        .watchedOrderingBlocks(rating)
+        .map((block) => ({ ...block, rating }));
+      unfilteredBlocks.push(...blocks);
+      blocks = blocks.filter((block) =>
+        matchesDecadeFocus(block, watchedPicker),
+      );
+      allBlocks.push(...blocks);
+      let { pairs, remainder } = window.suggestShelfMergePairs(blocks);
+      allPairs.push(...pairs.map((pair) => ({ ...pair, rating })));
+      if (remainder) allRemainders.push(remainder);
     }
+    return {
+      allPairs,
+      allRemainders,
+      allBlocks,
+      unfilteredBlocks,
+      activeRatings,
+    };
+  }
+
+  function activePicker(currentMode = mode) {
+    return currentMode === "watched"
+      ? watchedPicker
+      : currentMode === "rewatchlist"
+        ? rewatchlistPicker
+        : watchlistPicker;
+  }
+
+  function getActivePairs() {
+    return mode === "watched"
+      ? getActiveWatchedPairs()
+      : getActiveTierPairs(activePicker(), mode === "rewatchlist");
   }
 
   function ensureWatchedPickerDefaults() {
-    let ratings = watchedRatings();
-    if (!ratings.includes(watchedPicker.rating))
-      watchedPicker.rating = ratings[0] || "";
-    let scopes = window.supabaseWatchedScopes();
-    if (!scopes.length) return;
-
-    let matching = scopes.find(
-      (s) =>
-        s.type === watchedPicker.scopeType && s.key === watchedPicker.scopeKey,
-    );
-    if (!matching) {
-      watchedPicker.scopeType = scopes[0].type;
-      watchedPicker.scopeKey = scopes[0].key;
+    if (watchedPicker.selectedRatings == null) {
+      let populated = watchedRatings();
+      watchedPicker.selectedRatings = new Set(
+        watchedRatingKeys().filter((key) => populated.includes(key)),
+      );
     }
-
-    let blocks = watchedBlocks();
+    if (!watchedPicker.selectedRatings.has(watchedPicker.rating)) {
+      watchedPicker.rating =
+        watchedPicker.selectedRatings.values().next().value || "";
+    }
+    let blocks = watchedPicker.rating ? watchedBlocks() : [];
     if (!blocks.length) {
       watchedPicker.blockAId = "";
       watchedPicker.blockBId = "";
@@ -408,35 +482,23 @@
   }
 
   function effectiveWatchedScopeItems() {
-    let { scopeType, scopeKey, blockAId, blockBId } = watchedPicker;
     let blocks = watchedBlocks();
-    let blockA = blocks.find((b) => b.id === blockAId);
-    let blockB = blocks.find((b) => b.id === blockBId);
-    let rankingEntries = watchedRankingLoaded?.entries || [];
-
-    let listA = blockA
-      ? window.supabaseWatchedBlockItems(
-          scopeType,
-          scopeKey,
-          blockA.years,
-          rankingEntries,
-        )
-      : [];
-    let listB = blockB
-      ? window.supabaseWatchedBlockItems(
-          scopeType,
-          scopeKey,
-          blockB.years,
-          rankingEntries,
-        )
+    let blockA = blocks.find((block) => block.id === watchedPicker.blockAId);
+    let blockB = blocks.find((block) => block.id === watchedPicker.blockBId);
+    let rows = watchedPicker.rating
+      ? window.supabaseWatchedRatingItemsInOrder(watchedPicker.rating)
       : [];
     return {
-      listA: listA.filter(
-        (row) => window.supabaseRankingRatingKey(row) === watchedPicker.rating,
-      ),
-      listB: listB.filter(
-        (row) => window.supabaseRankingRatingKey(row) === watchedPicker.rating,
-      ),
+      listA: blockA
+        ? rows.filter((row) =>
+            blockA.years.includes(window.watchedOrderYear(row)),
+          )
+        : [],
+      listB: blockB
+        ? rows.filter((row) =>
+            blockB.years.includes(window.watchedOrderYear(row)),
+          )
+        : [],
       blockA,
       blockB,
     };
@@ -901,92 +963,90 @@
     };
   }
 
-  function updateTierSelection(picker) {
+  function updateBucketSelection(picker) {
     let url = new URL(window.location.href);
-    url.searchParams.delete("tier");
-    url.searchParams.set("tiers", [...picker.selectedTiers].join(","));
+    if (mode === "watched") {
+      url.searchParams.delete("rating");
+      url.searchParams.set(
+        "ratings",
+        [...watchedPicker.selectedRatings].join(","),
+      );
+      url.searchParams.delete("type");
+      url.searchParams.delete("key");
+    } else {
+      url.searchParams.delete("tier");
+      url.searchParams.set("tiers", [...picker.selectedTiers].join(","));
+    }
+    if (picker.decade) url.searchParams.set("decade", picker.decade);
+    else url.searchParams.delete("decade");
     window.history.replaceState({}, "", url.toString());
-    if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
+    if (mode === "watched") ensureWatchedPickerDefaults();
+    else if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
     else ensureWatchlistPickerDefaults();
   }
 
-  function renderTierToggles(currentMode) {
+  function renderBucketToggles(currentMode) {
     let isRewatch = currentMode === "rewatchlist";
-    let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-    let allTiers = window.watchlistExactTiers
-      ? window.watchlistExactTiers()
-      : [
-          "S+",
-          "S",
-          "S-",
-          "A+",
-          "A",
-          "A-",
-          "B+",
-          "B",
-          "B-",
-          "C+",
-          "C",
-          "C-",
-          "D+",
-          "D",
-          "D-",
-          "E+",
-          "E",
-          "E-",
-          "F+",
-          "F",
-          "F-",
-        ];
+    let picker = activePicker(currentMode);
+    let isWatched = currentMode === "watched";
+    let selected = isWatched
+      ? watchedPicker.selectedRatings
+      : picker.selectedTiers;
+    let allBuckets = bucketKeys(currentMode);
 
-    let getCount = isRewatch
-      ? (t) => window.supabaseRewatchTierItemsInOrder(t).length
-      : (t) => window.supabaseWatchlistTierItemsInOrder(t).length;
+    let watchedCounts = new Map();
+    if (isWatched) {
+      for (let row of window.supabaseWatchedItemsInOrder()) {
+        let key = window.supabaseRankingRatingKey(row);
+        watchedCounts.set(key, (watchedCounts.get(key) || 0) + 1);
+      }
+    }
+    let getCount = isWatched
+      ? (key) => watchedCounts.get(key) || 0
+      : isRewatch
+        ? (key) => window.supabaseRewatchTierItemsInOrder(key).length
+        : (key) => window.supabaseWatchlistTierItemsInOrder(key).length;
 
-    let tierButtonsHtml = allTiers
+    let bucketButtonsHtml = allBuckets
       .map((tier) => {
         let count = getCount(tier);
-        let active = picker.selectedTiers
-          ? picker.selectedTiers.has(tier)
-          : tier === picker.tier;
-        let letter = tier.charAt(0).toLowerCase();
+        let active = selected?.has(tier) || false;
+        let letter = isWatched ? "" : tier.charAt(0).toLowerCase();
+        let label = isWatched ? watchedRatingLabel(tier) : tier;
         let emptyClass = count === 0 ? " is-empty" : "";
-        return `<button type="button" class="watchlist-tier-filter-button${active ? " is-active" : ""}${letter ? " tier-" + letter : ""}${emptyClass}" data-merge-tier-toggle="${escape(tier)}" aria-pressed="${active ? "true" : "false"}" title="Tier ${tier} (${count} films)"><span>${escape(tier)}</span><small>${count}</small></button>`;
+        return `<button type="button" class="watchlist-tier-filter-button${active ? " is-active" : ""}${letter ? " tier-" + letter : ""}${emptyClass}" data-merge-tier-toggle="${escape(tier)}" aria-pressed="${active ? "true" : "false"}" title="${isWatched ? "Rating" : "Tier"} ${escape(label)} (${count} films)"><span>${escape(label)}</span><small>${count}</small></button>`;
       })
       .join("");
 
-    let hiddenInput = isRewatch
-      ? `<input type="hidden" data-merge-rewatchlist-tier value="${escape(picker.tier)}">`
-      : `<input type="hidden" data-merge-watchlist-tier value="${escape(picker.tier)}">`;
+    let hiddenInput = isWatched
+      ? `<input type="hidden" data-merge-watched-rating value="${escape(watchedPicker.rating)}">`
+      : isRewatch
+        ? `<input type="hidden" data-merge-rewatchlist-tier value="${escape(picker.tier)}">`
+        : `<input type="hidden" data-merge-watchlist-tier value="${escape(picker.tier)}">`;
 
-    let activeCount = picker.selectedTiers
-      ? picker.selectedTiers.size
-      : picker.tier
-        ? 1
-        : 0;
+    let activeCount = selected?.size || 0;
 
     return `<div class="merge-sidebar-panel merge-tier-panel">
       ${hiddenInput}
       <div class="merge-sidebar-panel-header">
         <div class="merge-sidebar-panel-title-wrap">
-          <span class="merge-sidebar-panel-title">Interest tiers</span>
+          <span class="merge-sidebar-panel-title">${isWatched ? "Rating buckets" : "Interest tiers"}</span>
           <span class="merge-sidebar-panel-count">${activeCount} active</span>
         </div>
         <div class="merge-tier-quick-actions">
-          <button type="button" class="watchlist-merge-text-action" data-merge-tier-select-all title="Select populated tiers">Populated</button>
-          <button type="button" class="watchlist-merge-text-action" data-merge-tier-select-every title="Select all 21 tiers">All</button>
-          <button type="button" class="watchlist-merge-text-action" data-merge-tier-clear title="Clear tier selection">Clear</button>
+          <button type="button" class="watchlist-merge-text-action" data-merge-tier-select-all title="Select populated ${isWatched ? "ratings" : "tiers"}">Populated</button>
+          <button type="button" class="watchlist-merge-text-action" data-merge-tier-select-every title="Select all ${allBuckets.length} ${isWatched ? "ratings" : "tiers"}">All</button>
+          <button type="button" class="watchlist-merge-text-action" data-merge-tier-clear title="Clear ${isWatched ? "rating" : "tier"} selection">Clear</button>
         </div>
       </div>
       <div class="merge-tier-buttons-grid">
-        ${tierButtonsHtml}
+        ${bucketButtonsHtml}
       </div>
     </div>`;
   }
 
   function renderDecadeButtons(currentMode, availableDecades, allBlocks) {
-    let isRewatch = currentMode === "rewatchlist";
-    let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
+    let picker = activePicker(currentMode);
     let selected = selectedDecades(picker);
 
     if (!availableDecades || !availableDecades.length) {
@@ -1295,7 +1355,7 @@
           ${advancedHtml}
         </div>
         <aside class="merge-setup-sidebar">
-          ${renderTierToggles("watchlist")}
+          ${renderBucketToggles("watchlist")}
           ${renderDecadeButtons("watchlist", availableDecades, unfilteredBlocks)}
         </aside>
       </div>
@@ -1603,7 +1663,7 @@
           ${advancedHtml}
         </div>
         <aside class="merge-setup-sidebar">
-          ${renderTierToggles("rewatchlist")}
+          ${renderBucketToggles("rewatchlist")}
           ${renderDecadeButtons("rewatchlist", availableDecades, unfilteredBlocks)}
         </aside>
       </div>
@@ -1611,67 +1671,81 @@
   }
 
   function renderWatchedSetup() {
-    let scopes = window.supabaseWatchedScopes();
-    if (!scopes.length) {
+    if (!watchedRatings().length && !stashPicker.batches.length) {
       return `<section data-watchlist-merge-setup>${renderStashSection("watched", stashPicker.tier)}<div class="detail-empty">
         <h2>Nothing to merge yet</h2>
-        <p>You need rated watched films to merge period rankings.</p>
+        <p>You need watched films to merge rankings.</p>
         <a href="films.html" class="sort-order-button">Browse films</a>
       </div></section>`;
     }
 
-    let scopeOptions = scopes
-      .map((s) => {
-        let value = `${s.type}::${s.key}`;
-        let selected =
-          s.type === watchedPicker.scopeType && s.key === watchedPicker.scopeKey
-            ? " selected"
-            : "";
-        return `<option value="${escape(value)}"${selected}>${escape(s.label)} (${s.count} rated films)</option>`;
-      })
-      .join("");
-
-    let blocks = watchedBlocks();
-    let hasMultiYear = blocks.some((b) => !b.isSingle);
+    let {
+      allPairs: pairs,
+      allRemainders,
+      allBlocks: blocks,
+      unfilteredBlocks,
+      activeRatings,
+    } = getActiveWatchedPairs();
+    let availableDecades = [
+      ...new Set(
+        unfilteredBlocks.flatMap((block) => block.years.map(decadeKey)),
+      ),
+    ].sort(
+      (a, b) => (parseInt(a, 10) || Infinity) - (parseInt(b, 10) || Infinity),
+    );
+    let isFocusedBlock = (block, id) =>
+      block.id === id && block.rating === watchedPicker.rating;
+    let scopeBadge = (rating) =>
+      activeRatings.length > 1
+        ? `<span class="watchlist-merge-scope-badge">${escape(watchedRatingLabel(rating))}</span>`
+        : "";
+    let hasMultiYear = blocks.some(
+      (b) => b.rating === watchedPicker.rating && !b.isSingle,
+    );
 
     let chipsHtml = blocks.length
       ? blocks
           .map((b) => {
-            let role =
-              b.id === watchedPicker.blockAId
-                ? "Group A"
-                : b.id === watchedPicker.blockBId
-                  ? "Group B"
-                  : "";
+            let role = isFocusedBlock(b, watchedPicker.blockAId)
+              ? "Group A"
+              : isFocusedBlock(b, watchedPicker.blockBId)
+                ? "Group B"
+                : "";
             let roleBadge = role
               ? `<span class="watchlist-merge-chip-role">${escape(role)}</span>`
               : "";
-            let activeClass =
-              b.id === watchedPicker.blockAId
-                ? " watchlist-merge-block-chip--group-a"
-                : b.id === watchedPicker.blockBId
-                  ? " watchlist-merge-block-chip--group-b"
-                  : "";
+            let activeClass = isFocusedBlock(b, watchedPicker.blockAId)
+              ? " watchlist-merge-block-chip--group-a"
+              : isFocusedBlock(b, watchedPicker.blockBId)
+                ? " watchlist-merge-block-chip--group-b"
+                : "";
             let splitBtn = !b.isSingle
-              ? `<button type="button" class="watchlist-merge-block-split" data-merge-split-block="${escape(b.id)}" title="Split into single years" aria-label="Split ${escape(b.label)} into single years">×</button>`
+              ? `<button type="button" class="watchlist-merge-block-split" data-merge-split-block="${escape(b.id)}" data-merge-rating="${escape(b.rating)}" title="Split into single years" aria-label="Split ${escape(b.label)} into single years">×</button>`
               : "";
-            return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}<strong class="watchlist-merge-block-label" title="${escape(b.years.map((year) => year || "Unknown year").join(", "))}">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
+            return `<span class="watchlist-merge-block-chip${activeClass}">${roleBadge}${scopeBadge(b.rating)}<strong class="watchlist-merge-block-label" title="${escape(b.years.map((year) => year || "Unknown year").join(", "))}">${escape(b.label)}</strong> <span class="watchlist-merge-block-count">(${b.count})</span>${splitBtn}</span>`;
           })
           .join("")
-      : "<p>No candidate years in this scope.</p>";
+      : `<p>${activeRatings.length ? "No candidate years for the selected ratings and decades." : "No ratings selected. Click rating buttons to view candidate blocks."}</p>`;
 
     let blockOptionsA = blocks
       .map((b) => {
-        let selected = b.id === watchedPicker.blockAId ? " selected" : "";
-        return `<option value="${escape(b.id)}"${selected}>${escape(b.label)} (${b.count} films)</option>`;
+        let selected = isFocusedBlock(b, watchedPicker.blockAId)
+          ? " selected"
+          : "";
+        return `<option value="${escape(`${b.id}::${b.rating}`)}"${selected}>${activeRatings.length > 1 ? `[${escape(watchedRatingLabel(b.rating))}] ` : ""}${escape(b.label)} (${b.count} films)</option>`;
       })
       .join("");
 
     let blockOptionsB = blocks
+      .filter((block) => block.rating === watchedPicker.rating)
       .map((b) => {
-        let selected = b.id === watchedPicker.blockBId ? " selected" : "";
-        let disabled = b.id === watchedPicker.blockAId ? " disabled" : "";
-        return `<option value="${escape(b.id)}"${selected}${disabled}>${escape(b.label)} (${b.count} films)</option>`;
+        let selected = isFocusedBlock(b, watchedPicker.blockBId)
+          ? " selected"
+          : "";
+        let disabled = isFocusedBlock(b, watchedPicker.blockAId)
+          ? " disabled"
+          : "";
+        return `<option value="${escape(`${b.id}::${b.rating}`)}"${selected}${disabled}>${activeRatings.length > 1 ? `[${escape(watchedRatingLabel(b.rating))}] ` : ""}${escape(b.label)} (${b.count} films)</option>`;
       })
       .join("");
 
@@ -1684,15 +1758,14 @@
       listA.length > 0 &&
       listB.length > 0;
 
-    let { pairs, remainder } = window.suggestShelfMergePairs(blocks);
-
-    let suggestedHtml = "";
+    let suggestedHtml;
     if (pairs.length > 0) {
       let pairsListHtml = pairs
         .map((p, idx) => {
           return `<li class="watchlist-merge-suggested-item">
             <div class="watchlist-merge-suggested-item-info">
               <span class="watchlist-merge-pair-number">${idx + 1}</span>
+              ${scopeBadge(p.rating)}
               <strong class="watchlist-merge-block-label">${escape(p.blockA.label)}</strong>
               <span class="watchlist-merge-block-count">(${p.blockA.count} films)</span>
               <span class="watchlist-merge-pair-sep">⇄</span>
@@ -1704,14 +1777,17 @@
         })
         .join("");
 
-      let remainderHtml = remainder
-        ? `<p class="watchlist-merge-suggested-remainder">Lone group: <strong>${escape(remainder.label)}</strong> (${remainder.count} films) · awaits next pass</p>`
-        : "";
+      let remainderHtml = allRemainders
+        .map(
+          (remainder) =>
+            `<p class="watchlist-merge-suggested-remainder">Lone group: ${scopeBadge(remainder.rating)}<strong>${escape(remainder.label)}</strong> (${remainder.count} films) · awaits next pass</p>`,
+        )
+        .join("");
 
       suggestedHtml = `<div class="watchlist-merge-suggested-card">
         <div class="watchlist-merge-suggested-header">
           <div>
-            <span class="watchlist-merge-blocks-title">Suggested pairings (${escape(watchedPicker.scopeKey)})</span>
+            <span class="watchlist-merge-blocks-title">Suggested pairings (${escape(decadeFocusLabel(watchedPicker)) || "All decades"})</span>
             <p class="watchlist-merge-suggested-meta">${pairs.length === 1 ? "1 pair ready to merge" : `${pairs.length} pairs ready to merge`}</p>
           </div>
           <button type="button" class="sort-order-button sort-order-button--primary" data-merge-start-queue${canEdit ? "" : " disabled"}>Merge suggested pairs (${pairs.length})</button>
@@ -1719,19 +1795,26 @@
         <ol class="watchlist-merge-suggested-list">${pairsListHtml}</ol>
         ${remainderHtml}
       </div>`;
-    } else if (blocks.length === 1) {
+    } else if (blocks.length) {
       suggestedHtml = `<div class="watchlist-merge-suggested-card watchlist-merge-suggested-card--complete">
-        <p class="watchlist-merge-complete-note">1 ordered group · All candidate groups for this scope are united into a single order.</p>
+        <p class="watchlist-merge-complete-note">${blocks.length} ordered group${blocks.length === 1 ? "" : "s"} · All candidate groups for the selected ratings and decades are united within each exact rating.</p>
       </div>`;
-    } else if (blocks.length < 2 && !blocks.length) {
+    } else {
       suggestedHtml = `<div class="watchlist-merge-suggested-card watchlist-merge-suggested-card--complete">
-        <p class="watchlist-merge-complete-note">Confirm more year shelves to merge two groups. A single completed group needs no further merge.</p>
+        <p class="watchlist-merge-complete-note">${activeRatings.length ? "Confirm more year shelves to merge two groups. A single completed group needs no further merge." : "No ratings selected. Select rating buckets to view candidate groups."}</p>
       </div>`;
     }
 
-    let pendingShelves = window
-      .watchedOrderingShelves(watchedPicker.rating)
-      .filter((shelf) => !shelf.confirmed);
+    let pendingShelves = activeRatings.flatMap((rating) =>
+      window
+        .watchedOrderingShelves(rating)
+        .filter(
+          (shelf) =>
+            !shelf.confirmed &&
+            matchesDecadeFocus({ years: [shelf.year] }, watchedPicker),
+        )
+        .map((shelf) => ({ ...shelf, rating })),
+    );
     let pendingShelvesHtml = "";
     if (pendingShelves.length) {
       let pendingCount = pendingShelves.reduce(
@@ -1741,13 +1824,13 @@
       let shelfLinks = pendingShelves
         .map(
           (shelf) =>
-            `<a class="merge-pending-shelf-link" href="rank-year.html?year=${shelf.year}&amp;category=watched">${escape(shelf.year || "Unknown year")} (${shelf.items.length})</a>`,
+            `<a class="merge-pending-shelf-link" href="rank-year.html?year=${shelf.year}&amp;category=watched">${activeRatings.length > 1 ? `[${escape(watchedRatingLabel(shelf.rating))}] ` : ""}${escape(shelf.year || "Unknown year")} (${shelf.items.length})</a>`,
         )
         .join(" · ");
       pendingShelvesHtml = `<div class="merge-pending-shelves-banner">
         <div class="merge-pending-shelves-title">
           <span class="merge-pending-icon" aria-hidden="true">⚠️</span>
-          <strong>${pendingCount} rated films awaiting year ordering</strong>
+          <strong>${pendingCount} watched films awaiting year ordering</strong>
         </div>
         <p class="merge-pending-shelves-desc">Order these shelves before merging groups: ${shelfLinks}</p>
       </div>`;
@@ -1780,9 +1863,10 @@
       <div class="watchlist-merge-advanced-content">
         <div class="watchlist-merge-blocks-overview">
           <div class="watchlist-merge-blocks-header">
-            <span class="watchlist-merge-blocks-title">Candidate blocks (${escape(watchedPicker.scopeKey)})</span>
+            <span class="watchlist-merge-blocks-title">Candidate blocks (${escape(decadeFocusLabel(watchedPicker)) || "All decades"})</span>
             <div class="watchlist-merge-blocks-actions">
-              ${hasMultiYear ? `<button type="button" class="watchlist-merge-text-action" data-merge-reset-blocks>Reset to single years</button>` : ""}
+              ${watchedPicker.decade ? '<button type="button" class="watchlist-merge-text-action" data-merge-clear-decade>Show all decades</button>' : ""}
+              ${hasMultiYear ? `<button type="button" class="watchlist-merge-text-action" data-merge-reset-blocks>Reset current rating to single years</button>` : ""}
             </div>
           </div>
           <div class="watchlist-merge-blocks-chips">${chipsHtml}</div>
@@ -1791,16 +1875,6 @@
         <p class="watchlist-merge-rule-note">Rating guard rail active: comparisons only occur between films with the same exact rating. Shelves with only one group auto-pass.</p>
       </div>
     </details>`;
-
-    let ratingButtons = watchedRatings()
-      .map((key) => {
-        let isActive = key === watchedPicker.rating;
-        let label = key === "unrated" ? "Unrated" : key.replace("|", "★ ");
-        return `<button type="button" class="merge-decade-button${isActive ? " is-active" : ""}" data-merge-watched-rating-toggle="${escape(key)}">
-          <span class="merge-decade-label">${escape(label)}</span>
-        </button>`;
-      })
-      .join("");
 
     return `<section class="watchlist-merge-setup" data-watchlist-merge-setup>
       <div class="merge-setup-layout">
@@ -1811,30 +1885,8 @@
           ${advancedHtml}
         </div>
         <aside class="merge-setup-sidebar">
-          <div class="merge-sidebar-panel">
-            <div class="merge-sidebar-panel-header">
-              <span class="merge-sidebar-panel-title">Period scope</span>
-            </div>
-            <div class="watchlist-merge-scopes">
-              <label>Scope
-                <select data-merge-watched-scope>${scopeOptions}</select>
-              </label>
-            </div>
-          </div>
-          <div class="merge-sidebar-panel">
-            <div class="merge-sidebar-panel-header">
-              <span class="merge-sidebar-panel-title">Rating shelf</span>
-            </div>
-            <select data-merge-watched-rating style="display:none;">${watchedRatings()
-              .map(
-                (key) =>
-                  `<option value="${escape(key)}"${key === watchedPicker.rating ? " selected" : ""}>${escape(key === "unrated" ? "Unrated" : key.replace("|", "★ "))}</option>`,
-              )
-              .join("")}</select>
-            <div class="merge-decade-buttons-list">
-              ${ratingButtons}
-            </div>
-          </div>
+          ${renderBucketToggles("watched")}
+          ${renderDecadeButtons("watched", availableDecades, unfilteredBlocks)}
         </aside>
       </div>
     </section>`;
@@ -2204,7 +2256,7 @@
           : mode === "rewatchlist"
             ? `<a href="period.html?view=rewatch" class="sort-order-button">Back to rewatchlist</a>`
             : mode === "watched"
-              ? `<a href="period.html?type=${escape(watchedPicker.scopeType)}&key=${escape(watchedPicker.scopeKey)}" class="sort-order-button">Back to ${escape(watchedPicker.scopeKey)}</a>`
+              ? `<a href="period.html?type=allTime&amp;key=alltime" class="sort-order-button">Back to watched</a>`
               : `<button type="button" class="sort-order-button" data-merge-back-collection>Back to collections</button>`;
 
     let actionsHtml;
@@ -2218,15 +2270,7 @@
         <button type="button" class="sort-order-button" data-merge-again>Back to merge setup</button>
         ${backLink}`;
     } else if (pairQueue) {
-      let isRewatch = mode === "rewatchlist";
-      let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-      let { allPairs, allBlocks } =
-        mode === "watched"
-          ? {
-              allPairs: window.suggestShelfMergePairs(watchedBlocks()).pairs,
-              allBlocks: watchedBlocks(),
-            }
-          : getActiveTierPairs(picker, isRewatch);
+      let { allPairs, allBlocks } = getActivePairs();
 
       if (allPairs.length > 0) {
         statusNote = `<p class="watchlist-merge-pass-complete">All suggested pairs in this pass merged. <strong>${allBlocks.length} groups remaining</strong>.</p>`;
@@ -2234,15 +2278,10 @@
           <button type="button" class="sort-order-button" data-merge-again>Back to merge setup</button>
           ${backLink}`;
       } else {
-        let decade =
-          mode === "watchlist"
-            ? watchlistPicker.decade
-            : mode === "rewatchlist"
-              ? rewatchlistPicker.decade
-              : "";
+        let decade = activePicker().decade;
         statusNote = decade
           ? `<p class="watchlist-merge-all-complete">All candidate groups in ${escape(decade.split(",").map(decadeLabel).join(", "))} united! Decade ordering is complete.</p>`
-          : `<p class="watchlist-merge-all-complete">All candidate groups united! Tier ordering is complete.</p>`;
+          : `<p class="watchlist-merge-all-complete">All candidate groups united! ${mode === "watched" ? "Rating" : "Tier"} ordering is complete.</p>`;
         actionsHtml = `${backLink}
           <button type="button" class="sort-order-button" data-merge-again>Back to merge setup</button>`;
       }
@@ -2396,14 +2435,9 @@
       session.rating = watchedPicker.rating;
       session.inputYears = [blockA.years, blockB.years];
       session.rows = [...listA, ...listB];
-      session.scopeType = watchedPicker.scopeType;
-      session.scopeKey = watchedPicker.scopeKey;
       session.blockAId = watchedPicker.blockAId;
       session.blockBId = watchedPicker.blockBId;
-      session.mergedYearSet = new Set([
-        ...listA.map((r) => Number(r.films?.year)).filter(Number.isInteger),
-        ...listB.map((r) => Number(r.films?.year)).filter(Number.isInteger),
-      ]);
+      session.mergedYearSet = new Set([...blockA.years, ...blockB.years]);
     } else {
       // Collections
       let films = collectionState.orderedFilmIds;
@@ -2553,7 +2587,6 @@
         await window.loadWatchedOrdering();
         applyResult = { ok: true, changed: ids.length };
         ensureWatchedPickerDefaults();
-        await ensureWatchedRankingLoaded();
       } else {
         // Collections
         let ids = session.merged.map((r) => r.film_id || r.id);
@@ -2689,6 +2722,7 @@
         rewatchlistPicker.blockBId = nextPair.blockBId;
         if (nextPair.tier) rewatchlistPicker.tier = nextPair.tier;
       } else {
+        watchedPicker.rating = nextPair.rating;
         watchedPicker.blockAId = nextPair.blockAId;
         watchedPicker.blockBId = nextPair.blockBId;
       }
@@ -2697,12 +2731,7 @@
     }
 
     if (event.target.closest("[data-merge-continue-next-pass]")) {
-      let isRewatch = mode === "rewatchlist";
-      let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-      let { allPairs } =
-        mode === "watched"
-          ? { allPairs: window.suggestShelfMergePairs(watchedBlocks()).pairs }
-          : getActiveTierPairs(picker, isRewatch);
+      let { allPairs } = getActivePairs();
 
       if (!allPairs.length) {
         step = "setup";
@@ -2717,6 +2746,7 @@
           labelA: p.blockA.label,
           labelB: p.blockB.label,
           tier: p.tier,
+          rating: p.rating,
         })),
         currentIndex: 0,
       };
@@ -2730,6 +2760,7 @@
         rewatchlistPicker.blockBId = first.blockBId;
         if (first.tier) rewatchlistPicker.tier = first.tier;
       } else {
+        watchedPicker.rating = first.rating;
         watchedPicker.blockAId = first.blockAId;
         watchedPicker.blockBId = first.blockBId;
       }
@@ -2739,12 +2770,7 @@
 
     // Suggested pairings actions
     if (event.target.closest("[data-merge-start-queue]")) {
-      let isRewatch = mode === "rewatchlist";
-      let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-      let { allPairs } =
-        mode === "watched"
-          ? { allPairs: window.suggestShelfMergePairs(watchedBlocks()).pairs }
-          : getActiveTierPairs(picker, isRewatch);
+      let { allPairs } = getActivePairs();
 
       if (!allPairs.length) return;
       pairQueue = {
@@ -2754,6 +2780,7 @@
           labelA: p.blockA.label,
           labelB: p.blockB.label,
           tier: p.tier,
+          rating: p.rating,
         })),
         currentIndex: 0,
       };
@@ -2767,6 +2794,7 @@
         rewatchlistPicker.blockBId = first.blockBId;
         if (first.tier) rewatchlistPicker.tier = first.tier;
       } else {
+        watchedPicker.rating = first.rating;
         watchedPicker.blockAId = first.blockAId;
         watchedPicker.blockBId = first.blockBId;
       }
@@ -2777,12 +2805,7 @@
     let pairPickBtn = event.target.closest("[data-merge-pair-index]");
     if (pairPickBtn) {
       let idx = Number(pairPickBtn.dataset.mergePairIndex);
-      let isRewatch = mode === "rewatchlist";
-      let picker = isRewatch ? rewatchlistPicker : watchlistPicker;
-      let { allPairs } =
-        mode === "watched"
-          ? { allPairs: window.suggestShelfMergePairs(watchedBlocks()).pairs }
-          : getActiveTierPairs(picker, isRewatch);
+      let { allPairs } = getActivePairs();
 
       if (!allPairs[idx]) return;
       pairQueue = {
@@ -2792,6 +2815,7 @@
           labelA: p.blockA.label,
           labelB: p.blockB.label,
           tier: p.tier,
+          rating: p.rating,
         })),
         currentIndex: idx,
       };
@@ -2805,6 +2829,7 @@
         rewatchlistPicker.blockBId = chosen.blockBId;
         if (chosen.tier) rewatchlistPicker.tier = chosen.tier;
       } else {
+        watchedPicker.rating = chosen.rating;
         watchedPicker.blockAId = chosen.blockAId;
         watchedPicker.blockBId = chosen.blockBId;
       }
@@ -2879,104 +2904,38 @@
       return;
     }
 
-    // Tier toggle button actions
+    // Rating and interest buckets share selection behavior.
     let tierToggle = event.target.closest("[data-merge-tier-toggle]");
-    if (tierToggle) {
+    let selectPopulated = event.target.closest("[data-merge-tier-select-all]");
+    let selectEvery = event.target.closest("[data-merge-tier-select-every]");
+    let clearBuckets = event.target.closest("[data-merge-tier-clear]");
+    if (tierToggle || selectPopulated || selectEvery || clearBuckets) {
       pairQueue = null;
-      let tier = tierToggle.dataset.mergeTierToggle;
-      let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
-      if (!picker.selectedTiers || !(picker.selectedTiers instanceof Set)) {
-        picker.selectedTiers = new Set();
-      }
-      if (picker.selectedTiers.has(tier)) {
-        picker.selectedTiers.delete(tier);
+      let picker = activePicker();
+      let isWatched = mode === "watched";
+      let selectedField = isWatched ? "selectedRatings" : "selectedTiers";
+      let focusField = isWatched ? "rating" : "tier";
+      let allKeys = bucketKeys();
+      let selected = new Set(picker[selectedField] || []);
+      if (tierToggle) {
+        let key = tierToggle.dataset.mergeTierToggle;
+        if (selected.has(key)) selected.delete(key);
+        else selected.add(key);
+      } else if (selectEvery) {
+        selected = new Set(allKeys);
+      } else if (selectPopulated) {
+        let populated = isWatched
+          ? watchedRatings()
+          : mode === "rewatchlist"
+            ? window.supabaseRewatchTiersWithItems()
+            : window.supabaseWatchlistTiersWithItems();
+        selected = new Set(allKeys.filter((key) => populated.includes(key)));
       } else {
-        picker.selectedTiers.add(tier);
+        selected.clear();
       }
-      picker.tier = picker.selectedTiers.values().next().value || "";
-      updateTierSelection(picker);
-      render();
-      return;
-    }
-    if (event.target.closest("[data-merge-tier-select-all]")) {
-      pairQueue = null;
-      let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
-      let allTiers = window.watchlistExactTiers
-        ? window.watchlistExactTiers()
-        : [
-            "S+",
-            "S",
-            "S-",
-            "A+",
-            "A",
-            "A-",
-            "B+",
-            "B",
-            "B-",
-            "C+",
-            "C",
-            "C-",
-            "D+",
-            "D",
-            "D-",
-            "E+",
-            "E",
-            "E-",
-            "F+",
-            "F",
-            "F-",
-          ];
-      let getCount =
-        mode === "rewatchlist"
-          ? (t) => window.supabaseRewatchTierItemsInOrder(t).length
-          : (t) => window.supabaseWatchlistTierItemsInOrder(t).length;
-      let populated = allTiers.filter((t) => getCount(t) > 0);
-      picker.selectedTiers = new Set(populated);
-      picker.tier =
-        picker.selectedTiers.values().next().value || allTiers[0] || "S";
-      updateTierSelection(picker);
-      render();
-      return;
-    }
-    if (event.target.closest("[data-merge-tier-select-every]")) {
-      pairQueue = null;
-      let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
-      let allTiers = window.watchlistExactTiers
-        ? window.watchlistExactTiers()
-        : [
-            "S+",
-            "S",
-            "S-",
-            "A+",
-            "A",
-            "A-",
-            "B+",
-            "B",
-            "B-",
-            "C+",
-            "C",
-            "C-",
-            "D+",
-            "D",
-            "D-",
-            "E+",
-            "E",
-            "E-",
-            "F+",
-            "F",
-            "F-",
-          ];
-      picker.selectedTiers = new Set(allTiers);
-      picker.tier = allTiers[0] || "S";
-      updateTierSelection(picker);
-      render();
-      return;
-    }
-    if (event.target.closest("[data-merge-tier-clear]")) {
-      pairQueue = null;
-      let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
-      picker.selectedTiers = new Set();
-      updateTierSelection(picker);
+      picker[selectedField] = selected;
+      picker[focusField] = selected.values().next().value || "";
+      updateBucketSelection(picker);
       render();
       return;
     }
@@ -2996,7 +2955,10 @@
       } else if (mode === "rewatchlist") {
         await splitRewatchlistGroups(blockId, splitTier);
       } else if (mode === "watched") {
-        await window.splitWatchedOrderingGroups(watchedPicker.rating, blockId);
+        await window.splitWatchedOrderingGroups(
+          splitBtn.dataset.mergeRating || watchedPicker.rating,
+          blockId,
+        );
         ensureWatchedPickerDefaults();
       }
       render();
@@ -3007,7 +2969,7 @@
     if (decBtn) {
       pairQueue = null;
       let dec = decBtn.dataset.mergeDecadeToggle;
-      let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
+      let picker = activePicker();
       let selected = new Set(selectedDecades(picker));
       if (dec === "all" || !dec) selected.clear();
       else if (selected.has(dec)) selected.delete(dec);
@@ -3024,8 +2986,13 @@
       } else {
         url.searchParams.delete("decade");
       }
+      if (mode === "watched") {
+        url.searchParams.delete("type");
+        url.searchParams.delete("key");
+      }
       window.history.replaceState({}, "", url.toString());
-      if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
+      if (mode === "watched") ensureWatchedPickerDefaults();
+      else if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
       else ensureWatchlistPickerDefaults();
       render();
       return;
@@ -3060,6 +3027,7 @@
           ?.entries || [];
       let picker = mode === "rewatchlist" ? rewatchlistPicker : watchlistPicker;
       if (mode === "watched") {
+        watchedPicker.selectedRatings.add(scope);
         watchedPicker.rating = scope;
       } else {
         if (!picker.selectedTiers || !(picker.selectedTiers instanceof Set)) {
@@ -3074,6 +3042,10 @@
       url.searchParams.set("stash", stashPicker.stashId);
       if (mode === "watched") {
         url.searchParams.set("rating", scope);
+        url.searchParams.set(
+          "ratings",
+          [...watchedPicker.selectedRatings].join(","),
+        );
       } else {
         url.searchParams.set("tier", scope);
         if (picker.selectedTiers && picker.selectedTiers.size) {
@@ -3083,20 +3055,7 @@
       window.history.replaceState({}, "", url.toString());
       if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
       else if (mode === "watchlist") ensureWatchlistPickerDefaults();
-      render();
-      return;
-    }
-
-    // Watched rating toggle button
-    let ratingBtn = event.target.closest("[data-merge-watched-rating-toggle]");
-    if (ratingBtn) {
-      pairQueue = null;
-      let key = ratingBtn.dataset.mergeWatchedRatingToggle;
-      watchedPicker.rating = key;
-      let url = new URL(window.location.href);
-      url.searchParams.set("rating", watchedPicker.rating);
-      window.history.replaceState({}, "", url.toString());
-      ensureWatchedPickerDefaults();
+      else if (mode === "watched") ensureWatchedPickerDefaults();
       render();
       return;
     }
@@ -3127,19 +3086,17 @@
     }
     if (event.target.closest("[data-merge-clear-decade]")) {
       pairQueue = null;
-      if (mode === "watchlist") {
-        watchlistPicker.decade = "";
-        let url = new URL(window.location.href);
-        url.searchParams.delete("decade");
-        window.history.replaceState({}, "", url.toString());
-        ensureWatchlistPickerDefaults();
-      } else if (mode === "rewatchlist") {
-        rewatchlistPicker.decade = "";
-        let url = new URL(window.location.href);
-        url.searchParams.delete("decade");
-        window.history.replaceState({}, "", url.toString());
-        ensureRewatchlistPickerDefaults();
+      activePicker().decade = "";
+      let url = new URL(window.location.href);
+      url.searchParams.delete("decade");
+      if (mode === "watched") {
+        url.searchParams.delete("type");
+        url.searchParams.delete("key");
       }
+      window.history.replaceState({}, "", url.toString());
+      if (mode === "watched") ensureWatchedPickerDefaults();
+      else if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
+      else ensureWatchlistPickerDefaults();
       render();
       return;
     }
@@ -3273,33 +3230,6 @@
       return;
     }
 
-    let watchedRating = event.target.closest("[data-merge-watched-rating]");
-    if (watchedRating) {
-      watchedPicker.rating = watchedRating.value;
-      watchedPicker.blockAId = "";
-      watchedPicker.blockBId = "";
-      ensureWatchedPickerDefaults();
-      stashPicker.tier = watchedRating.value;
-      updateStashPickerItems();
-      render();
-      return;
-    }
-
-    // Watched scope select
-    let wtScope = event.target.closest("[data-merge-watched-scope]");
-    if (wtScope) {
-      pairQueue = null;
-      let [st, sk] = wtScope.value.split("::");
-      watchedPicker.scopeType = st;
-      watchedPicker.scopeKey = sk;
-      watchedPicker.blockAId = "";
-      watchedPicker.blockBId = "";
-      await ensureWatchedRankingLoaded();
-      ensureWatchedPickerDefaults();
-      render();
-      return;
-    }
-
     // Block select A or B
     let blockSelect = event.target.closest("[data-merge-block]");
     if (blockSelect) {
@@ -3315,6 +3245,11 @@
           : mode === "rewatchlist"
             ? rewatchlistPicker
             : watchedPicker;
+      if (chosenTier && mode === "watched") {
+        if (side === "b" && chosenTier !== watchedPicker.rating) return;
+        if (chosenTier !== watchedPicker.rating) watchedPicker.blockBId = "";
+        watchedPicker.rating = chosenTier;
+      }
       if (chosenTier && (mode === "watchlist" || mode === "rewatchlist")) {
         if (side === "b" && chosenTier !== activePicker.tier) return;
         if (chosenTier !== activePicker.tier) activePicker.blockBId = "";
@@ -3336,6 +3271,7 @@
       }
       if (mode === "watchlist") ensureWatchlistPickerDefaults();
       else if (mode === "rewatchlist") ensureRewatchlistPickerDefaults();
+      else if (mode === "watched") ensureWatchedPickerDefaults();
       render();
       container
         .querySelector(`[data-merge-block="${side}"]`)

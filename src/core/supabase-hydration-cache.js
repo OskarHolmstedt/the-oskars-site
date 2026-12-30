@@ -8,6 +8,7 @@ window.OSKARS_HYDRATION_CACHE_TTL_MS = 5 * 60 * 1000;
 window.OSKARS_HYDRATION_CACHE_MAX_DOMAIN_CHARS = 5_000_000;
 window.OSKARS_HYDRATION_CACHE_OVERFLOW_KEY =
   "oskars-supabase-hydration-cache-overflow:v2";
+const hydrationCacheKeyPrefix = "oskars-supabase-hydration-cache:";
 
 const hydrationCacheDefaultDomains = [
   "watched",
@@ -26,6 +27,7 @@ let hydrationCacheGeneration = 0;
 let hydrationCachePageReady = false;
 let hydrationCacheWriteScheduled = false;
 let pendingHydrationCacheDomains = new Map();
+let legacyHydrationCacheSwept = false;
 
 function hydrationCacheKnownDomains() {
   return [
@@ -39,11 +41,32 @@ function hydrationCacheKnownDomains() {
 function hydrationCacheDomainKey(domain) {
   return `${window.OSKARS_HYDRATION_CACHE_KEY}:${domain}`;
 }
+function removeSessionStorageKeys(matches) {
+  let keys = [];
+  for (let index = 0; index < sessionStorage.length; index++) {
+    let key = sessionStorage.key(index);
+    if (key !== null && matches(key)) keys.push(key);
+  }
+  keys.forEach((key) => sessionStorage.removeItem(key));
+}
+// Only older bundles write these: v1-v5 whole-archive keys, v6 per-domain
+// keys, the v1 overflow record and v1 film-detail slices. Each may hold
+// another account's private rows.
+function retiredSessionCacheKey(key) {
+  return (
+    (key.startsWith(hydrationCacheKeyPrefix) &&
+      !key.startsWith(`${window.OSKARS_HYDRATION_CACHE_KEY}:`)) ||
+    key === "oskars-supabase-hydration-cache-overflow:v1" ||
+    key.startsWith("oskars-film-detail-cache:v1:")
+  );
+}
+// Nothing in this document writes retired keys, so one sweep per document
+// suffices; invalidation sweeps again.
 function clearLegacyHydrationCacheEntries() {
+  if (legacyHydrationCacheSwept) return;
+  legacyHydrationCacheSwept = true;
   try {
-    for (let version = 1; version <= 6; version++)
-      sessionStorage.removeItem(`oskars-supabase-hydration-cache:v${version}`);
-    sessionStorage.removeItem("oskars-supabase-hydration-cache-overflow:v1");
+    removeSessionStorageKeys(retiredSessionCacheKey);
   } catch (_) {}
 }
 function freshHydrationCacheEntry(entry, userId) {
@@ -408,13 +431,9 @@ window.writeCachedSupabaseFilmDetail = function (userId, filmId, source) {
  */
 window.clearCachedSupabaseFilmDetails = function () {
   try {
-    let prefix = window.OSKARS_FILM_DETAIL_CACHE_PREFIX;
-    let toRemove = [];
-    for (let i = 0; i < sessionStorage.length; i++) {
-      let key = sessionStorage.key(i);
-      if (key && key.indexOf(prefix) === 0) toRemove.push(key);
-    }
-    toRemove.forEach((key) => sessionStorage.removeItem(key));
+    removeSessionStorageKeys((key) =>
+      key.startsWith(window.OSKARS_FILM_DETAIL_CACHE_PREFIX),
+    );
   } catch (err) {}
 };
 
@@ -426,11 +445,10 @@ window.invalidateCachedSupabaseHydrationSource = function (broadcast = true) {
   pendingHydrationCacheDomains.clear();
   hydrationCacheWriteScheduled = false;
   try {
-    clearLegacyHydrationCacheEntries();
-    hydrationCacheKnownDomains().forEach((domain) =>
-      sessionStorage.removeItem(hydrationCacheDomainKey(domain)),
+    removeSessionStorageKeys(
+      (key) =>
+        key.startsWith(hydrationCacheKeyPrefix) || retiredSessionCacheKey(key),
     );
-    sessionStorage.removeItem(window.OSKARS_HYDRATION_CACHE_KEY);
     sessionStorage.removeItem(window.OSKARS_PEOPLE_EDGES_CACHE_KEY);
     sessionStorage.removeItem(window.OSKARS_HYDRATION_CACHE_OVERFLOW_KEY);
     window.clearCachedSupabaseFilmDetails?.();
@@ -444,6 +462,7 @@ window.invalidateCachedSupabaseHydrationSource = function (broadcast = true) {
       );
     } catch (_) {}
   }
+  window.clearSupabaseEntityNotesCache?.();
   try {
     window.dispatchEvent?.(new CustomEvent("oskars:hydration-invalidated"));
   } catch (_) {}
@@ -519,6 +538,14 @@ window.OSKARS_HYDRATION_CACHE_INVALIDATING_MUTATIONS = [
   "setSupabaseFilmMetadata",
   "persistSupabaseFilmCredits",
   "setSupabasePersonPortrait",
+  "setSupabasePersonMetadata",
+  "shortlistSupabasePersonalNomination",
+  "bulkSetSupabaseAwardReviews",
+  "reopenAllSupabaseAwardReviews",
+  "hideSupabaseAwardPoolFilm",
+  "clearSupabaseAwardPoolExclusions",
+  "removeSupabaseAwardShortlistEntry",
+  "addSupabaseCollectionItem",
 ];
 
 window.OSKARS_HYDRATION_CACHE_INVALIDATING_MUTATIONS.forEach((name) => {

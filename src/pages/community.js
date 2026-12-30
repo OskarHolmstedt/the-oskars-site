@@ -501,6 +501,17 @@
 
     function handleKeydown(event) {
       if (!stage || stage.hidden) return;
+      if (document.querySelector?.("dialog[open]")) return;
+      let target = event.target;
+      if (target?.closest?.("input, textarea, select, [contenteditable]")) {
+        return;
+      }
+      if (
+        (event.key === " " || event.key === "Enter") &&
+        target?.closest?.("button, a")
+      ) {
+        return;
+      }
       if (
         event.key === "ArrowRight" ||
         event.key === " " ||
@@ -515,6 +526,7 @@
         show(index - 1);
       } else if (event.key === "Escape") {
         event.preventDefault?.();
+        window.removeEventListener("keydown", handleKeydown);
         window.location.href = pickerUrl;
       }
     }

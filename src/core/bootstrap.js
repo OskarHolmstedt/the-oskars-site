@@ -141,7 +141,7 @@ window.ensureOskarsData = async function (options = {}) {
   let finishReshape = window.startOskarsPerformance?.("hydration:reshape");
   Object.assign(
     window.state,
-    window.buildLegacyStateFromSupabaseHydration(
+    window.projectSupabaseArchiveState(
       withoutUnrequestedSubsets(source, requested),
     ),
   );

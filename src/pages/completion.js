@@ -3,7 +3,7 @@
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  window.load();
+  if (!window.OSKARS_COMPLETION_COMPACT) window.load();
   let container = document.getElementById("completionPage");
   document.title = `${ui("Completion")} · The Oskars`;
 
@@ -974,7 +974,7 @@
           projectColumnActionOptions(),
         );
         return `<tr>
-    <td><a class="period-link" href="${escape(period.href)}"><strong>${escape(period.period)}</strong></a></td>
+    <td><strong>${window.renderOfficialPeriodYearLinks(period.period, escape)}</strong></td>
     <td class="completion-cell">${officialGroupProgress(period.winners)}</td>
     <td class="completion-cell">${officialGroupProgress(period.nominees)}</td>
     <td>${projectAction}</td>
@@ -994,7 +994,7 @@
             page.rows
               .map(
                 (period) =>
-                  `<article class="completion-period-card completion-oscar-period-card"><header><h4><a href="${escape(period.href)}">${escape(period.period)}</a></h4><div class="oscar-category-actions">${officialWatchlistActionPair(sourceId, period.nominees)}</div></header><div class="completion-oscar-period-metrics"><div><span>${escape(ui("Winners"))}</span>${officialGroupProgress(period.winners)}</div><div><span>${escape(ui("Nominees"))}</span>${officialGroupProgress(period.nominees)}</div></div></article>`,
+                  `<article class="completion-period-card completion-oscar-period-card"><header><h4>${window.renderOfficialPeriodYearLinks(period.period, escape)}</h4><div class="oscar-category-actions">${officialWatchlistActionPair(sourceId, period.nominees)}</div></header><div class="completion-oscar-period-metrics"><div><span>${escape(ui("Winners"))}</span>${officialGroupProgress(period.winners)}</div><div><span>${escape(ui("Nominees"))}</span>${officialGroupProgress(period.nominees)}</div></div></article>`,
               )
               .join(""),
             "completion-oscar-period-grid",
@@ -1056,7 +1056,7 @@
       ? `<details class="oscar-watchlist-review"><summary>${escape(ui("{count} films need year review", { count: overallPlan.needsReview.length }))}</summary><p>${escape(ui("Multi-year ceremonies stay out of the watchlist until their release year is known."))}</p><div class="leaderboard-wrap"><table class="leaderboard"><thead><tr><th>${escape(ui("Film"))}</th><th>${escape(ui("Ceremony"))}</th><th>${escape(ui("Possible years"))}</th></tr></thead><tbody>${overallPlan.needsReview
           .map(
             (candidate) =>
-              `<tr><td><strong>${escape(candidate.title)}</strong></td><td><a class="period-link" href="${escape(candidate.href)}">${escape(candidate.periodKey)}</a></td><td>${escape(candidate.possibleYears.join(" / "))}</td></tr>`,
+              `<tr><td><strong>${escape(candidate.title)}</strong></td><td>${window.renderOfficialPeriodYearLinks(candidate.periodKey, escape)}</td><td>${escape(candidate.possibleYears.join(" / "))}</td></tr>`,
           )
           .join("")}</tbody></table></div></details>`
       : "";

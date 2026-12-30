@@ -43,7 +43,10 @@ window.oskarsSupabaseConfigured = function () {
 
 function loadSupabaseModule() {
   if (supabaseModulePromise) return supabaseModulePromise;
-  supabaseModulePromise = import(supabaseSdkUrl());
+  supabaseModulePromise = import(supabaseSdkUrl()).catch((err) => {
+    supabaseModulePromise = null;
+    throw err;
+  });
   return supabaseModulePromise;
 }
 
@@ -189,8 +192,10 @@ function loadGoogleIdentityScript() {
     script.async = true;
     script.defer = true;
     script.onload = resolve;
-    script.onerror = () =>
+    script.onerror = () => {
+      googleIdentityScriptPromise = null;
       reject(new Error("Could not load Google Identity Services."));
+    };
     document.head.appendChild(script);
   });
   return googleIdentityScriptPromise;
@@ -364,6 +369,12 @@ window.resolveSupabaseAuthState = function (options = {}) {
         status: window.navigator?.onLine === false ? "offline" : "error",
         error: String(err?.message || err),
       };
+    })
+    .then((result) => {
+      if (result.status === "error" || result.status === "offline") {
+        supabaseAuthResolutionPromise = null;
+      }
+      return result;
     });
   return supabaseAuthResolutionPromise;
 };

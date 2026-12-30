@@ -8,11 +8,13 @@
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
   let container = document.getElementById("comparePage");
+  let directArchive = null;
   let currentSearch = "";
   let RECENT_COMPARISONS_KEY = "oskars.recentComparisons";
   let MAX_COMPARE_TARGETS = 4;
-  let selectedTargets = initialTargets();
+  let selectedTargets = directMode ? [] : initialTargets();
   let TARGET_TYPE_LABELS = {
     film: "Film",
     person: "Person",
@@ -31,7 +33,8 @@
   // --- Target selection -----------------------------------------------------
 
   function topDefaultFilmIds() {
-    return Object.values(state.filmsById || {})
+    return window
+      .compareAllFilms()
       .filter((film) => film.awards?.length || film.allTimeRank || film.rating)
       .sort(
         (left, right) =>
@@ -161,17 +164,16 @@
     let currentKey = comparisonKey(films.map((film) => film.id));
     let recent = readRecentComparisons()
       .filter((item) => comparisonKey(item.ids) !== currentKey)
-      .filter((item) => item.ids.every((id) => window.findFilmById(id)))
+      .filter((item) => item.ids.every((id) => window.compareFilmById(id)))
       .slice(0, 4);
     if (!recent.length) return "";
     return `<section class="compare-recent"><h2>${escape(ui("Recent comparisons"))}</h2><div>${recent
       .map((item) => {
         let label = item.ids
-          .map(
-            (id) =>
-              window.localizedFilmTitle?.(window.findFilmById(id)) ||
-              window.findFilmById(id)?.title,
-          )
+          .map((id) => {
+            let film = window.compareFilmById(id);
+            return window.localizedFilmTitle?.(film) || film?.title;
+          })
           .filter(Boolean)
           .join(" / ");
         return `<a href="${escape(window.comparePageUrl(item.ids))}">${escape(label)}</a>`;
@@ -188,6 +190,131 @@
 
   function compareSearchCandidates() {
     let locale = window.oskarsLocale?.();
+    if (directMode && directArchive) {
+      if (
+        searchCandidateCache.source === directArchive &&
+        searchCandidateCache.locale === locale
+      ) {
+        return searchCandidateCache.candidates;
+      }
+      let candidates = [];
+      for (let film of directArchive.films || []) {
+        let title = window.localizedFilmTitle?.(film) || film.title;
+        candidates.push({
+          target: { type: "film", id: film.id },
+          type: "Film",
+          label: title,
+          subtitle: [
+            film.year,
+            window.compactNameList?.(film.director)?.displayText ||
+              film.director,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          searchText: [film.title, film.swedishTitle, film.year, film.director]
+            .filter(Boolean)
+            .join(" "),
+        });
+      }
+      for (let person of directArchive.people || []) {
+        candidates.push({
+          target: { type: "person", id: person.id },
+          type: "Person",
+          label: person.name,
+          subtitle: (person.professions || [])
+            .map((profession) => ui(profession))
+            .join(", "),
+          searchText: [person.name, ...(person.aliases || [])]
+            .filter(Boolean)
+            .join(" "),
+        });
+      }
+      for (let entry of directArchive.franchiseEntries || []) {
+        if (!entry.franchise) continue;
+        candidates.push({
+          target: { type: "franchise", id: entry.franchise.id },
+          type: "Franchise",
+          label: entry.franchise.name,
+          subtitle: ui("Franchise"),
+          searchText: entry.franchise.name,
+        });
+      }
+      for (let tag of directArchive.tags || []) {
+        candidates.push({
+          target: { type: "tag", id: tag.name },
+          type: "Tag",
+          label: tag.name,
+          subtitle: `${(tag.films || []).length + (tag.watchlist || []).length} ${ui("films")}`,
+          searchText: tag.name,
+        });
+      }
+      for (let [id, entry] of directArchive.projectsById || []) {
+        candidates.push({
+          target: { type: "project", id },
+          type: "Project",
+          label: entry.project.name,
+          subtitle: ui("Project"),
+          searchText: entry.project.name,
+        });
+      }
+      for (let category of window.getOrderedCategories?.() || []) {
+        let label = window.localizedCategoryName?.(category) || category;
+        candidates.push({
+          target: { type: "category", id: category },
+          type: "Category",
+          label,
+          subtitle: ui("Category"),
+          searchText: `${category} ${label}`,
+        });
+      }
+      candidates.push({
+        target: { type: "period", id: "alltime:alltime" },
+        type: "Period",
+        label: ui("All-time"),
+        subtitle: ui("Period"),
+        searchText: `all-time alltime ${ui("All-time")}`,
+      });
+      for (let year of Object.keys(directArchive.periods?.years || {})) {
+        candidates.push({
+          target: { type: "period", id: `year:${year}` },
+          type: "Period",
+          label: year,
+          subtitle: ui("Year"),
+          searchText: year,
+        });
+      }
+      for (let decade of Object.keys(directArchive.periods?.decades || {})) {
+        candidates.push({
+          target: { type: "period", id: `decade:${decade}` },
+          type: "Period",
+          label: decade,
+          subtitle: ui("Decade"),
+          searchText: decade,
+        });
+      }
+      for (let century of Object.keys(directArchive.periods?.centuries || {})) {
+        candidates.push({
+          target: { type: "period", id: `century:${century}` },
+          type: "Period",
+          label: century,
+          subtitle: ui("Century"),
+          searchText: century,
+        });
+      }
+      for (let subject of Object.values(
+        directArchive.creditSubjectsById || {},
+      )) {
+        candidates.push({
+          target: { type: subject.type, id: subject.id },
+          type: TARGET_TYPE_LABELS[subject.type],
+          label: subject.title,
+          subtitle: ui(TARGET_TYPE_LABELS[subject.type]),
+          searchText: subject.title,
+        });
+      }
+      searchCandidateCache = { source: directArchive, locale, candidates };
+      return candidates;
+    }
     let labels = {
       films: ui("films"),
       allTime: ui("All-time"),
@@ -210,14 +337,12 @@
       .filter((entry) => TARGET_TYPE_LABELS[entry.target?.type])
       .map((entry) => {
         let type = entry.target.type;
-        let film = type === "film" ? state.filmsById?.[entry.target.id] : null;
+        let film =
+          type === "film" ? window.compareFilmById(entry.target.id) : null;
         let person =
-          type === "person"
-            ? (window.ensurePeopleIndex?.() || state.peopleById || {})[
-                entry.target.id
-              ]
-            : null;
-        let tag = type === "tag" ? window.tagRecord?.(entry.target.id) : null;
+          type === "person" ? window.comparePersonById(entry.target.id) : null;
+        let tag =
+          type === "tag" ? window.compareTagByName(entry.target.id) : null;
         let subtitle =
           type === "film"
             ? [
@@ -600,6 +725,31 @@
     }, 160);
   });
 
-  render();
-  window.addEventListener?.("oskars:localechange", render);
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading…"))}</p>`;
+    Promise.all([
+      window.loadSupabaseHydrationDomains([
+        "watched",
+        "watchlist",
+        "rankings",
+        "personalAwards",
+        "franchises",
+        "people",
+        "ownProjects",
+      ]),
+      typeof window.loadSupabasePeopleDirectoryEdges === "function"
+        ? window.loadSupabasePeopleDirectoryEdges()
+        : Promise.resolve([]),
+    ]).then(([source, edges]) => {
+      directArchive = window.buildSupabaseCompareArchive(source, edges);
+      window.setCompareDirectArchive(directArchive);
+      selectedTargets = initialTargets();
+      render();
+    });
+  } else {
+    render();
+  }
+  window.addEventListener?.("oskars:localechange", () => {
+    if (!directMode || directArchive) render();
+  });
 })();

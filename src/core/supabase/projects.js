@@ -199,7 +199,7 @@
       let watchedRow = watchedByFilmId.get(row.film_id);
       let watchlistRow = watchlistByFilmId.get(row.film_id);
       if (watchedRow) {
-        let film = window.supabaseLegacyHydrationFilmFromWatched(
+        let film = window.projectSupabaseWatchedFilm(
           Object.assign({}, watchedRow, { films: row.films }),
           chains,
         );
@@ -211,7 +211,7 @@
         };
       }
       if (watchlistRow) {
-        let item = window.supabaseLegacyHydrationWatchlistItem(
+        let item = window.projectSupabaseWatchlistItem(
           Object.assign({}, watchlistRow, { films: row.films }),
           index,
           chains,

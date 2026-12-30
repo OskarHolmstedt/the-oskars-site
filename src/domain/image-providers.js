@@ -495,7 +495,9 @@ window.lookupTmdbPosterOptions = async function (film, fetchFn, options = {}) {
  */
 window.lookupTmdbMovieSearch = async function (film, fetchFn) {
   if (!window.tmdbMovieSearchEligible(film)) return null;
-  let year = Number(film.year);
+  let rawYear = film.year;
+  let year =
+    rawYear === "" || rawYear == null ? NaN : Number(String(rawYear).trim());
   // A missing/non-numeric year must still try one bare, unconstrained
   // search - the ±1 neighbors of a non-finite year are also non-finite,
   // so filtering them out would leave candidateYears empty and this

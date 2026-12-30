@@ -227,7 +227,7 @@ window.personWatchlistItems = function (person) {
   }
   return (person?.watchlistPreview || [])
     .map((row) =>
-      window.supabaseLegacyHydrationWatchlistItem?.(
+      window.projectSupabaseWatchlistItem?.(
         row,
         row.order != null ? Number(row.order) - 1 : null,
         null,

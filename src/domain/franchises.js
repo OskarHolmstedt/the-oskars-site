@@ -236,11 +236,13 @@ window.franchiseArchiveFilms = function (franchise) {
 
 /** Resolves a franchise's watched short/other films. @param {FranchiseRecord} franchise Franchise. @returns {FilmRecord[]} Other films. */
 window.franchiseOtherFilms = function (franchise) {
-  return (franchise?.otherFilms || [])
-    .map((entry) =>
-      (state.watchedOther || []).find((film) => film.id === entry.filmId),
-    )
-    .filter(Boolean);
+  let otherEntries = franchise?.otherFilms || [];
+  if (!otherEntries.length) return [];
+  let byId = new Map();
+  (state.watchedOther || []).forEach((film) => {
+    if (film?.id && !byId.has(film.id)) byId.set(film.id, film);
+  });
+  return otherEntries.map((entry) => byId.get(entry.filmId)).filter(Boolean);
 };
 
 /** Selects a representative watched or watchlist film. @param {FranchiseRecord} franchise Franchise. @returns {FilmAxisRecord|null} Representative. */
@@ -277,10 +279,6 @@ window.franchiseRepresentativeFilm = function (franchise) {
     .filter(posterReady)
     .sort(allTimeOrder)[0];
   if (rankedWithPoster) return rankedWithPoster;
-  let firstWithPoster = [...archiveEntries]
-    .filter(posterReady)
-    .sort(releaseOrder)[0];
-  if (firstWithPoster) return firstWithPoster;
   let otherWithPoster = otherEntries.filter(posterReady).sort(releaseOrder)[0];
   if (otherWithPoster) return otherWithPoster;
   let watchlistWithPoster = watchlistEntries

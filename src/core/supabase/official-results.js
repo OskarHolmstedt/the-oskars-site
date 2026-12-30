@@ -40,7 +40,8 @@
           .select(
             "id, ceremony_id, name",
             withCount ? { count: "exact" } : undefined,
-          ),
+          )
+          .order("id"),
       ),
       window.supabaseWorkspaceContext.fetchAllSupabaseRows((withCount) =>
         client
@@ -48,7 +49,8 @@
           .select(
             OFFICIAL_NOMINATION_FIELDS,
             withCount ? { count: "exact" } : undefined,
-          ),
+          )
+          .order("id"),
       ),
     ]);
     if (ceremoniesResult.error) throw ceremoniesResult.error;
@@ -163,7 +165,9 @@
                 .select(
                   `${OFFICIAL_NOMINATION_FIELDS}, ${categoryEmbed}`,
                   withCount ? { count: "exact" } : undefined,
-                ),
+                )
+                .order("id"),
+              ceremoniesResult.data || [],
             ),
         );
     let categoriesById = new Map();
@@ -244,8 +248,7 @@
   };
 
   /**
-   * Loads every source's official results for one period key -
-   * period.html's year view only ever reads `periods[key]` of each source.
+   * Loads every source's ceremonies covering a calendar year, including historical spans.
    * @param {string} periodKey Ceremony period key, e.g. "2019".
    * @returns {Promise<{ceremonies: Object[], categories: Object[], nominations: Object[]}>}
    */
@@ -255,11 +258,25 @@
     return loadScopedOfficialResults(
       ready.client,
       "official_categories!inner(id, ceremony_id, name, official_ceremonies!inner(period_key))",
-      (query) =>
-        query.eq(
+      (query, ceremonies) => {
+        let keys = [
+          ...new Set(
+            ceremonies
+              .map((ceremony) => String(ceremony.period_key || ""))
+              .filter(
+                (key) =>
+                  key === String(periodKey) ||
+                  window
+                    .officialResultPeriodYears(key)
+                    .includes(String(periodKey)),
+              ),
+          ),
+        ];
+        return query.in(
           "official_categories.official_ceremonies.period_key",
-          String(periodKey),
-        ),
+          keys,
+        );
+      },
     );
   };
 })();

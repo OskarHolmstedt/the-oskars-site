@@ -6,8 +6,10 @@
     window.uiText ||
     ((text, values = {}) =>
       text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""));
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let container = document.getElementById("discoverPage");
+  let directArchive = null;
   let filterNames = [
     "period",
     "profession",
@@ -54,6 +56,33 @@
   });
   let currentFilters = discoverUrlState.read();
 
+  function activeFilms() {
+    return directMode
+      ? Object.values(directArchive?.filmsById || {})
+      : Object.values(state.filmsById || {});
+  }
+
+  function activePeople() {
+    return directMode
+      ? directArchive?.people || []
+      : Object.values(window.ensurePeopleIndex?.() || state.peopleById || {});
+  }
+
+  function activeYears() {
+    if (directMode) {
+      return [
+        ...new Set(
+          activeFilms()
+            .map((film) => String(film.year || ""))
+            .filter((year) => /^\d{4}$/.test(year)),
+        ),
+      ].sort((a, b) => Number(a) - Number(b));
+    }
+    return Object.keys(state.years || {})
+      .filter((key) => /^\d{4}$/.test(key))
+      .sort((a, b) => Number(a) - Number(b));
+  }
+
   /**
    * Lists archive films matching the discovery filters.
    * @param {Object} [filters] Shared film-filter values.
@@ -63,7 +92,7 @@
     let filmFilters = Object.fromEntries(
       filmFilterNames.map((name) => [name, filters[name]]),
     );
-    return Object.values(state.filmsById || {}).filter((film) =>
+    return activeFilms().filter((film) =>
       window.filmMatchesFilters(film, filmFilters),
     );
   };
@@ -85,6 +114,7 @@
       .toLowerCase();
     let candidates = window.watchQueueCandidates(watchlistFilters, {
       period: { alltimeMatchesAll: true },
+      ...(directMode ? { watchlist: directArchive?.watchlist || [] } : {}),
     });
     return candidates.filter(
       (item) => !director || item.director?.toLowerCase().includes(director),
@@ -100,9 +130,7 @@
     let matchingFilmIds = new Set(
       window.discoveryFilmCandidates(filters).map((film) => film.id),
     );
-    return Object.values(
-      window.ensurePeopleIndex?.() || state.peopleById || {},
-    ).filter(
+    return activePeople().filter(
       (person) =>
         (!filters.profession ||
           person.professions.includes(filters.profession)) &&
@@ -155,7 +183,7 @@
   function exactRatingOptions() {
     return [
       ...new Set(
-        Object.values(state.filmsById || {})
+        activeFilms()
           .map((film) => window.filmRatingValue(film))
           .filter(Boolean),
       ),
@@ -171,19 +199,18 @@
     let finishRenderTimer = window.startOskarsPerformance?.("discover:render");
     let finishOptionsTimer =
       window.startOskarsPerformance?.("discover:options");
-    let years = Object.keys(state.years || {})
-      .filter((key) => /^\d{4}$/.test(key))
-      .sort((a, b) => Number(a) - Number(b));
+    let films = activeFilms();
+    let years = activeYears();
     let decades = [
       ...new Set(
-        Object.values(state.filmsById || {})
+        films
           .filter((film) => /^\d{4}$/.test(String(film.year || "")))
           .map((film) => window.getDecadeKey(film.year)),
       ),
     ].sort();
     let centuries = [
       ...new Set(
-        Object.values(state.filmsById || {})
+        films
           .filter((film) => /^\d{4}$/.test(String(film.year || "")))
           .map((film) => window.getCenturyKey(film.year)),
       ),
@@ -242,7 +269,30 @@
     finishRenderTimer?.(`${filterNames.length} filter(s)`);
   }
 
-  renderDiscover();
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading…"))}</p>`;
+    Promise.all([
+      window.loadSupabaseHydrationDomains([
+        "watched",
+        "watchlist",
+        "rankings",
+        "personalAwards",
+        "people",
+      ]),
+      typeof window.loadSupabasePeopleDirectoryEdges === "function"
+        ? window.loadSupabasePeopleDirectoryEdges()
+        : Promise.resolve([]),
+    ]).then(([source, edges]) => {
+      let peopleArchive = window.buildSupabasePeopleArchive(source, edges);
+      directArchive = {
+        ...peopleArchive,
+        watchlist: window.buildSupabaseArchiveWatchlist(source.watchlist),
+      };
+      renderDiscover();
+    });
+  } else {
+    renderDiscover();
+  }
   window.addEventListener?.("oskars:localechange", renderDiscover);
 
   function filters() {

@@ -1,16 +1,18 @@
-/** @file Renders role and song detail pages derived from indexed award-credit subjects. On a partial archive (issue #633) the people index first takes its watchlist and catalog edges from read_people_directory_edges(). */
+/** @file Renders role and song detail pages directly from scoped Supabase reads. */
 
 (function () {
   let subjectEscape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let container = document.getElementById("subjectPage");
+  let directSubjects = null;
 
   function renderSubject() {
-    let subject = (window.ensureCreditSubjects?.() || {})[
-      window.pageQueryParam("id")
-    ];
+    let subjects = directMode
+      ? directSubjects || {}
+      : window.ensureCreditSubjects?.() || {};
+    let subject = subjects[window.pageQueryParam("id")];
 
     if (!subject) {
       document.title = `${ui("Credit not found")} · The Oskars`;
@@ -82,7 +84,15 @@ ${awardsTable}`;
     );
   }
 
-  if (window.peopleDirectoryEdgesNeeded?.()) {
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${subjectEscape(ui("Loading…"))}</p>`;
+    window
+      .loadSupabaseHydrationDomains(["watched", "personalAwards"])
+      .then((source) => {
+        directSubjects = window.buildSupabaseCreditSubjects(source);
+        renderSubject();
+      });
+  } else if (window.peopleDirectoryEdgesNeeded?.()) {
     container.innerHTML = `<p class="detail-empty" role="status">${subjectEscape(ui("Loading…"))}</p>`;
     window.loadPeopleDirectoryEdges().then(renderSubject);
   } else renderSubject();

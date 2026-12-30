@@ -4,7 +4,8 @@
  * essential, canon and/or notable; each medal is earned from its own set:
  * Bronze (Essentialist) from the essentials, Silver (Completionist) from the
  * feature canon, Gold (Sycophant) from the whole guide. Bronze and Silver are
- * independent. Canonical list tiers are nested slices by published rank.
+ * independent. Canonical list films carry the same flags from the curator, so
+ * list medals follow the same rule.
  */
 (function () {
   /** @type {Record<string, string[]>} Joint trophy ids, which must match the curator's filmography file names, and real catalog member names. */
@@ -90,42 +91,6 @@
       essentialist: "Satoshi ON",
       completionist: "Konpletionst",
       sycophant: "Perfect View",
-    },
-  };
-
-  // One trophy per bundled canonical list, sliced by published rank. The first
-  // two tiers hold every film ranked at or above their cut-off, so a tie at the
-  // boundary joins the tier; Sycophant is the whole list. A bundled list
-  // without an entry has no trophy, which tests/trophies.test.js rejects.
-  /** @type {Record<string, {personaName: string, emblem: string, edition: string, essentialistRank: number, completionistRank: number}>} */
-  const canonicalListTrophies = {
-    "imdb-top-250": {
-      personaName: "IMDb Top 250",
-      emblem: "IMDb",
-      edition: "250",
-      essentialistRank: 25,
-      completionistRank: 100,
-    },
-    "letterboxd-top-250": {
-      personaName: "Letterboxd Top 250",
-      emblem: "LB",
-      edition: "250",
-      essentialistRank: 25,
-      completionistRank: 100,
-    },
-    "sight-and-sound-2022": {
-      personaName: "Sight & Sound",
-      emblem: "S&S",
-      edition: "2022",
-      essentialistRank: 10,
-      completionistRank: 50,
-    },
-    "nyt-100-21st-century": {
-      personaName: "NYT 100",
-      emblem: "NYT",
-      edition: "2025",
-      essentialistRank: 10,
-      completionistRank: 50,
     },
   };
 
@@ -489,7 +454,7 @@
   }
 
   /**
-   * Derives one three-tier trophy per bundled canonical list, each tier a top slice of the list by rank.
+   * Derives one trophy per bundled canonical list from its films' curator flags.
    * @param {Object} [archive] Hydrated archive.
    * @param {CanonicalListCompletion[]} [completions] List completions already computed for this archive.
    * @returns {CollectionTrophyProgress[]} Canonical list trophies with active qualification.
@@ -502,113 +467,165 @@
       window.uiText ||
       ((text, params = {}) => text.replace(/\{(\w+)\}/g, (_, k) => params[k]));
 
+    // As in any curated trophy, Bronze needs every Essential film, Silver every
+    // Canon film and Gold every flagged film. Each film is listed once, under
+    // the first medal that requires it. While a medal's films are exactly a
+    // top slice of the list, its copy names the slice. A list without flagged
+    // films, or without trophy metadata, has no trophy.
     return completions.flatMap((list) => {
-      const config = canonicalListTrophies[list.id];
-      if (!config) return [];
-      const listName = config.personaName;
+      const trophy = window.canonicalListById(list.id)?.trophy;
+      const ranked = [...list.items].sort((a, b) => a.rank - b.rank);
+      const guide = ranked.filter(
+        (item) => item.essential || item.canon || item.notable,
+      );
+      if (!trophy || !guide.length) return [];
+      const listName = trophy.personaName;
       // Watched means what the Completion page's list progress means.
-      /** @type {TrophyWorkProgress[]} */
-      const films = [...list.items]
-        .sort((a, b) => a.rank - b.rank)
-        .map((item) => ({
-          id:
-            item.watchedFilm?.supabaseFilmId ||
-            item.watchedFilm?.id ||
-            `tmdb:${item.tmdbId}`,
-          title: item.title,
-          year: Number(item.year) || 0,
-          kind: "",
-          watched: item.watched,
-          rank: item.rank,
-          href: item.href || "",
-        }));
-      const upTo = (rank) => films.filter((film) => film.rank <= rank);
-      const { essentialistRank, completionistRank } = config;
+      /** @type {Map<CanonicalListResolvedItem, TrophyWorkProgress>} */
+      const filmOf = new Map(
+        guide.map((item) => [
+          item,
+          {
+            id:
+              item.watchedFilm?.supabaseFilmId ||
+              item.watchedFilm?.id ||
+              `tmdb:${item.tmdbId}`,
+            title: item.title,
+            year: Number(item.year) || 0,
+            kind: "",
+            watched: item.watched,
+            rank: item.rank,
+            href: item.href || "",
+          },
+        ]),
+      );
+      const firstMedal = (item) =>
+        item.essential
+          ? "essentialist"
+          : item.canon
+            ? "completionist"
+            : "sycophant";
 
-      const tierSpecs = [
+      /**
+       * Describes a medal's films: the whole list, a top slice, or a selection.
+       * @param {CanonicalListResolvedItem[]} items The medal's films in rank order.
+       * @param {string} summit Celebration for a top slice that is the first medal's.
+       * @returns {{scope: string, criteria: string, celebration: string, slice: number}}
+       */
+      const describe = (items, summit) => {
+        const count = items.length;
+        const rank = items.at(-1)?.rank || 0;
+        if (count === ranked.length)
+          return {
+            scope: ui("All {count} films", { count }),
+            criteria: ui("Watch every film on {listName}.", { listName }),
+            celebration: ui("You have watched every film on {listName}.", {
+              listName,
+            }),
+            slice: 0,
+          };
+        if (count === ranked.filter((item) => item.rank <= rank).length)
+          return {
+            scope: ui("Top {rank}", { rank }),
+            criteria: ui("Watch every film in the top {rank} of {listName}.", {
+              rank,
+              listName,
+            }),
+            celebration: summit
+              ? ui(summit, { listName })
+              : ui("You have seen the top {rank} of {listName}.", {
+                  rank,
+                  listName,
+                }),
+            slice: rank,
+          };
+        return {
+          scope: ui("{count} selected films", { count }),
+          criteria: ui("Watch the {count} selected films of {listName}.", {
+            count,
+            listName,
+          }),
+          celebration: ui(
+            "You have seen the {count} selected films of {listName}.",
+            { count, listName },
+          ),
+          slice: 0,
+        };
+      };
+
+      const medals = [
         {
           tier: "essentialist",
           title: "Essentialist",
+          persona: "{personaName} Essentialist",
           badge: "🥉",
-          films: upTo(essentialistRank),
-          checklist: upTo(essentialistRank),
-          personaTitle: ui("{personaName} Essentialist", {
-            personaName: listName,
-          }),
-          scope: ui("Top {rank}", { rank: essentialistRank }),
-          criteria: ui("Watch every film in the top {rank} of {listName}.", {
-            rank: essentialistRank,
-            listName,
-          }),
-          celebration: ui("You have seen the summit of {listName}.", {
-            listName,
-          }),
+          items: guide.filter((item) => item.essential),
+          summit: "You have seen the summit of {listName}.",
         },
         {
           tier: "completionist",
           title: "Completionist",
+          persona: "{personaName} Completionist",
           badge: "🥈",
-          films: upTo(completionistRank),
-          checklist: films.filter(
-            (film) =>
-              film.rank > essentialistRank && film.rank <= completionistRank,
-          ),
-          personaTitle: ui("{personaName} Completionist", {
-            personaName: listName,
-          }),
-          scope: ui("Top {rank}", { rank: completionistRank }),
-          criteria: ui("Watch every film in the top {rank} of {listName}.", {
-            rank: completionistRank,
-            listName,
-          }),
-          celebration: ui("You have seen the top {rank} of {listName}.", {
-            rank: completionistRank,
-            listName,
-          }),
+          items: guide.filter((item) => item.canon),
         },
         {
           tier: "sycophant",
           title: "Sycophant",
+          persona: "{personaName} Sycophant",
           badge: "🥇",
-          films,
-          checklist: films.filter((film) => film.rank > completionistRank),
-          personaTitle: ui("{personaName} Sycophant", {
-            personaName: listName,
-          }),
-          scope: ui("All {count} films", { count: films.length }),
-          criteria: ui("Watch every film on {listName}.", { listName }),
-          celebration: ui("You have watched every film on {listName}.", {
-            listName,
-          }),
+          items: guide,
         },
       ];
-
-      /** @type {CollectionTierProgress[]} */
-      const tierList = tierSpecs.map((spec, index) => {
-        const watchedCount = spec.films.filter((film) => film.watched).length;
-        return {
-          ...spec,
-          tier: /** @type {TrophyTierKey} */ (spec.tier),
-          level: index + 1,
-          invitation: spec.criteria,
-          watchedCount,
-          total: spec.films.length,
-          earned: spec.films.length > 0 && watchedCount === spec.films.length,
-        };
-      });
+      /** @type {Record<string, CollectionTierProgress>} */
+      const tiers = {};
+      /** @type {Record<string, number>} Each medal's top-slice rank, or 0. */
+      const slices = {};
+      medals.forEach(
+        ({ tier, title, persona, badge, items, summit }, index) => {
+          const films = items.map((item) => filmOf.get(item));
+          const watchedCount = films.filter((film) => film.watched).length;
+          const { slice, ...copy } = describe(items, summit);
+          slices[tier] = slice;
+          tiers[tier] = {
+            tier: /** @type {TrophyTierKey} */ (tier),
+            title,
+            badge,
+            level: index + 1,
+            ...copy,
+            invitation: copy.criteria,
+            personaTitle: ui(persona, { personaName: listName }),
+            films,
+            checklist: guide
+              .filter((item) => firstMedal(item) === tier)
+              .map((item) => filmOf.get(item)),
+            watchedCount,
+            total: films.length,
+            earned: films.length > 0 && watchedCount === films.length,
+          };
+        },
+      );
+      // A medal nothing is required for does not exist for this trophy.
+      const tierList = Object.values(tiers).filter((tier) => tier.total > 0);
       const activeTier =
         [...tierList].reverse().find((tier) => tier.earned) || null;
       const nextTier = tierList.find((tier) => !tier.earned) || null;
-      const sycophant = tierList[2];
-      const criteria = ui(
-        "Work down {listName} from the top: the top {essentialist}, the top {completionist}, then all {count} films.",
-        {
-          listName,
-          essentialist: essentialistRank,
-          completionist: completionistRank,
-          count: films.length,
-        },
-      );
+      const { sycophant } = tiers;
+      const workDown =
+        slices.essentialist &&
+        slices.completionist > slices.essentialist &&
+        sycophant.total === ranked.length;
+      const criteria = workDown
+        ? ui(
+            "Work down {listName} from the top: the top {essentialist}, the top {completionist}, then all {count} films.",
+            {
+              listName,
+              essentialist: slices.essentialist,
+              completionist: slices.completionist,
+              count: ranked.length,
+            },
+          )
+        : tierList.map((tier) => `${tier.badge} ${tier.criteria}`).join(" ");
       const id = `canonical-list-${list.id}`;
 
       return [
@@ -620,25 +637,21 @@
           kind: "canonical-list",
           entityType: /** @type {'canonical-list'} */ ("canonical-list"),
           entityId: list.id,
-          emblem: config.emblem,
-          edition: config.edition,
+          emblem: trophy.emblem,
+          edition: trophy.edition,
           letterboxdUrl: null,
           scope: sycophant.scope,
           celebration: "",
           invitation: criteria,
           criteria,
-          tiers: {
-            essentialist: tierList[0],
-            completionist: tierList[1],
-            sycophant,
-          },
+          tiers,
           tierList,
           activeTier,
           activePersonaTitle: activeTier ? activeTier.personaTitle : null,
           activeBadge: activeTier ? activeTier.badge : null,
           nextTier,
           highestEarnedLevel: activeTier ? activeTier.level : 0,
-          films,
+          films: sycophant.films,
           watchedCount: sycophant.watchedCount,
           total: sycophant.total,
           earned: sycophant.earned,

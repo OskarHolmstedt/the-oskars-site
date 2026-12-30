@@ -1,11 +1,12 @@
-/** @file Renders the archive and watchlist tag index. */
+/** @file Renders the archive and watchlist tag index directly from scoped Supabase reads. */
 
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  window.load();
   let container = document.getElementById("tagsPage");
-  let tags = window.getFilmTagIndex();
+  let tags = [];
+  let filmsById = {};
+  let projectsBySource = new Map();
   let sortValues = new Set(["title", "count", "rating"]);
   let requestedSort = window.pageQueryParam("sort");
   let requestedOrder = window.pageQueryParam("order");
@@ -99,7 +100,18 @@
         })
       : "";
     let ratingLine = `<b>${window.formatAverageRatingHtml(tag.ratingStatistics.mean, { escape })}</b> ${escape(ui("average rating"))} · <span class="tag-card-rated-count"><b>${escape(tag.ratingStatistics.ratedCount)}</b> ${escape(ui("rated"))}</span>`;
-    return `<article class="tag-card tag-card--poster">${deck ? `<div class="tag-card-poster">${deck}</div>` : ""}<div class="tag-card-body"><h2><a href="${escape(isCatalog ? window.catalogTagPageUrl(tag.name) : window.tagPageUrl(tag.name))}">${escape(tag.name)}</a></h2><div><b>${tag.films.length}</b> ${escape(ui(tag.films.length === 1 ? "film" : "films"))}${(isCatalog ? tag.watchlistCount : tag.watchlist?.length) ? ` · <b>${isCatalog ? tag.watchlistCount : tag.watchlist.length}</b> watchlist` : ""}</div><div>${ratingLine}</div>${isCatalog ? "" : window.renderSourceProjectAction("tag", tag.name, { escape, compact: true })}</div></article>`;
+    let projectMatch = isCatalog
+      ? null
+      : projectsBySource.get(`tag:${String(tag.name).toLowerCase()}`) || null;
+    let projectAction = isCatalog
+      ? ""
+      : window.renderSourceProjectAction("tag", tag.name, {
+          escape,
+          compact: true,
+          project: projectMatch ? projectMatch.project : null,
+          progress: projectMatch ? projectMatch.progress : null,
+        });
+    return `<article class="tag-card tag-card--poster">${deck ? `<div class="tag-card-poster">${deck}</div>` : ""}<div class="tag-card-body"><h2><a href="${escape(isCatalog ? window.catalogTagPageUrl(tag.name) : window.tagPageUrl(tag.name))}">${escape(tag.name)}</a></h2><div><b>${tag.films.length}</b> ${escape(ui(tag.films.length === 1 ? "film" : "films"))}${(isCatalog ? tag.watchlistCount : tag.watchlist?.length) ? ` · <b>${isCatalog ? tag.watchlistCount : tag.watchlist.length}</b> watchlist` : ""}</div><div>${ratingLine}</div>${projectAction}</div></article>`;
   }
 
   function disconnectBatchObserver() {
@@ -119,6 +131,7 @@
           if (button.disabled) return;
           button.disabled = true;
           try {
+            await window.ensureFocusedShellData?.();
             await window.startProjectFromSourceAndOpen(
               button.dataset.startProjectSource,
               button.dataset.projectSourceId,
@@ -223,7 +236,7 @@
     finishRenderTimer?.(`${tags.length} tags, ${renderedCount} shown`);
   }
 
-  container.addEventListener("change", (event) => {
+  container?.addEventListener("change", (event) => {
     let select = event.target.closest("[data-tags-sort]");
     if (!select) return;
     sort = sortValues.has(select.value) ? select.value : "title";
@@ -234,7 +247,7 @@
     render();
   });
 
-  container.addEventListener("click", (event) => {
+  container?.addEventListener("click", (event) => {
     let loadMoreButton = event.target.closest("[data-tags-load-more]");
     if (loadMoreButton) {
       appendNextBatch();
@@ -272,13 +285,34 @@
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  render();
+  async function boot() {
+    if (!container) return;
+    let source = await window.loadSupabaseHydrationDomains([
+      "watched",
+      "rankings",
+      "taggedWatchlist",
+      "ownProjects",
+    ]);
+    let films = window.buildSupabaseArchiveIndexFilms(source);
+    filmsById = Object.fromEntries(films.map((film) => [film.id, film]));
+    let watchlist = window.buildSupabaseArchiveWatchlist(
+      source.taggedWatchlist,
+    );
+    projectsBySource = window.buildSupabaseOwnProjectsBySource(
+      source.ownProjects,
+      new Set(films.map((film) => film.id)),
+    );
+    tags = window.buildFilmTagIndexFromFilms(films, watchlist);
+    render();
+    window
+      .loadSupabaseOwnCatalogTagMemberships?.()
+      .then((memberships) => {
+        catalogTagIndex = window.buildCatalogTagIndex(memberships, filmsById);
+        if (catalogTagIndex.length) render();
+      })
+      .catch(() => {});
+  }
+
+  boot();
   window.addEventListener?.("oskars:localechange", render);
-  window
-    .loadSupabaseOwnCatalogTagMemberships?.()
-    .then((memberships) => {
-      catalogTagIndex = window.buildCatalogTagIndex(memberships);
-      if (catalogTagIndex.length) render();
-    })
-    .catch(() => {});
 })();

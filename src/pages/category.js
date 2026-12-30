@@ -13,9 +13,12 @@
     return type === "allTime" ? "allTime" : type;
   }
 
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let category = window.pageQueryParam("name");
   let container = document.getElementById("categoryPage");
+  let directArchive = null;
+  let directReady = !directMode;
   let typeLabels = {
     years: "Years",
     decades: "Decades",
@@ -60,12 +63,20 @@
     return;
   }
 
-  let entries = window
-    .awardCategoryEntries(category)
-    .map((entry) => Object.assign(entry, { type: periodType(entry.award) }));
-  let ratingStatistics = window.collectionRatingStatistics(
-    window.filmsForAwardCategory(category),
-  );
+  let entries = directMode
+    ? []
+    : window
+        .awardCategoryEntries(category)
+        .map((entry) =>
+          Object.assign(entry, { type: periodType(entry.award) }),
+        );
+  let ratingStatistics = directMode
+    ? { mean: null, ratedCount: 0 }
+    : window.collectionRatingStatistics(window.filmsForAwardCategory(category));
+  if (directMode) {
+    window.awardRecipientPerson = (normalizedName) =>
+      directArchive?.peopleByNormalizedName?.get(normalizedName) || null;
+  }
   // Reassigned by refreshOfficialCategoryComparison(), including on the
   // post-hydration re-render - every read site below is inside a function
   // called from render(), so it picks up the fresh value via closure.
@@ -305,7 +316,9 @@
     // expects, so a matched recipient's portrait is used when known,
     // falling back to the film poster same as full rankings' cards.
     let film = nomination.filmRef
-      ? window.findFilmById(nomination.filmRef.id)
+      ? directMode
+        ? directArchive?.filmsById?.[nomination.filmRef.id] || null
+        : window.findFilmById(nomination.filmRef.id)
       : null;
     let image = window.renderAwardWinnerImage(film, nomination, "winner");
     let creditParts = officialResultCreditParts(nomination, showSourceCategory);
@@ -385,7 +398,7 @@
                     classes: "category-results",
                   });
             return `<div class="category-period-result">
-        <div><h3><a class="period-link" href="${categoryEscape(window.periodPageUrl("years", periodKey))}">${categoryEscape(periodKey)}</a></h3>
+        <div><h3>${window.renderOfficialPeriodYearLinks(periodKey, categoryEscape)}</h3>
         ${ceremony ? `<p class="category-official-meta">${categoryEscape(ceremony)}</p>` : ""}
         ${body}</div>
       </div>`;
@@ -608,30 +621,55 @@
     );
   }
 
-  render();
-  // Recipient links and portraits resolve through the people index, whose
-  // ids and catalog people need the edges on a partial archive.
-  if (window.peopleDirectoryEdgesNeeded?.())
-    window.loadPeopleDirectoryEdges().then(render);
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${categoryEscape(ui("Loading…"))}</p>`;
+    window
+      .loadSupabaseHydrationDomains([
+        "watched",
+        "rankings",
+        "personalAwards",
+        "people",
+      ])
+      .then((source) => {
+        directArchive = window.buildSupabaseCategoryArchive(source, category);
+        entries = directArchive.entries;
+        ratingStatistics = window.collectionRatingStatistics(
+          directArchive.films,
+        );
+        directReady = true;
+        refreshOfficialCategoryComparison();
+        render();
+      });
+  } else {
+    render();
+    // Recipient links and portraits resolve through the people index, whose
+    // ids and catalog people need the edges on a partial archive.
+    if (window.peopleDirectoryEdgesNeeded?.())
+      window.loadPeopleDirectoryEdges().then(render);
+  }
   window.bindSupabaseEntityNoteEditor?.({
     container,
     entityKind: "category",
     entityKey: category,
     state: noteState,
     canEdit,
-    rerender: render,
+    rerender: () => {
+      if (directReady) render();
+    },
   });
   window.loadSupabaseEntityNote?.("category", category).then((note) => {
     let nextNote = note || "";
     if (noteState.note !== nextNote) {
       noteState.note = nextNote;
-      render();
+      if (directReady) render();
     }
   });
-  window.addEventListener?.("oskars:localechange", render);
+  window.addEventListener?.("oskars:localechange", () => {
+    if (directReady) render();
+  });
   window.hydrateOfficialResultsForCategory?.(category).then(() => {
     refreshOfficialCategoryComparison();
-    render();
+    if (directReady) render();
   });
   container.addEventListener("change", (event) => {
     let viewInput = event.target.closest('input[name="categoryViewMode"]');

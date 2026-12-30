@@ -910,6 +910,7 @@
       },
       rerender: reload,
     });
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(
       `${franchise.id}, ${entries.length} film(s), ${watchlistEntries.length} watchlist item(s)`,
     );

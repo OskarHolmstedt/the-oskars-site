@@ -4,16 +4,6 @@
   let escape = window.pageEscape;
 
   /**
-   * Builds a link to the watchlist year editor, optionally opening an exact tier.
-   * @param {number|string} year
-   * @param {string} [tier]
-   * @returns {string}
-   */
-  window.watchlistYearOrderUrl = function (year, tier = "") {
-    return `rank-year.html?year=${encodeURIComponent(year)}&category=watchlist${tier ? `&tier=${encodeURIComponent(tier)}` : ""}`;
-  };
-
-  /**
    * Mounts the selected year's drag-sort editor with keyboard and touch ordering controls.
    * @param {HTMLElement} container
    * @returns {boolean} Whether the URL selects the watchlist year editor.

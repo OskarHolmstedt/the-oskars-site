@@ -179,11 +179,11 @@
     let ready = await window.ensureSupabaseClient();
     if (!ready) throw new Error("Supabase not configured.");
     let isCurrent = window.supabaseWorkspaceContext.beginWorkspaceMutation();
-    let projected = await window.supabaseWorkspaceContext.readProjectionRpc(
-      ready.client,
-      "read_ranking_projection",
-      { p_include_films: true },
-    );
+    let projected =
+      await window.supabaseWorkspaceContext.readRankingProjectionRpc(
+        ready.client,
+        { p_include_films: true },
+      );
     if (projected) {
       window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
       return projected;
@@ -199,16 +199,19 @@
           )
           .order("id"),
       ),
-      fetch((withCount) =>
-        ready.client
-          .from("ranking_entries")
-          .select(
-            "ranking_id,film_id,position,rank_confirmed,suppress_all_time_rank,tie_group_id,tie_group_title,films(id,title,year,type,poster_url)",
-            withCount ? { count: "exact" } : undefined,
-          )
-          .order("ranking_id")
-          .order("position")
-          .order("film_id"),
+      fetch(
+        (withCount) =>
+          ready.client
+            .from("ranking_entries")
+            .select(
+              "ranking_id,film_id,position,rank_confirmed,suppress_all_time_rank,tie_group_id,tie_group_title,films(id,title,year,type,poster_url)",
+              withCount ? { count: "exact" } : undefined,
+            )
+            .order("ranking_id")
+            .order("position")
+            .order("film_id"),
+        window.supabaseWorkspaceContext.SUPABASE_FETCH_PAGE_SIZE,
+        2,
       ),
     ]);
     window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
@@ -600,14 +603,21 @@
     let authState = await window.resolveSupabaseAuthState();
     if (authState.status !== "signed-in") return new Set();
 
-    let { data, error } = await ready.client
-      .from("ranking_pair_reviews")
-      .select("film_id_a, film_id_b")
-      .eq("scope", scope)
-      .eq("scope_type", scopeType);
-    if (error) throw error;
+    let rows = await window.supabaseWorkspaceContext.fetchAllSupabaseRows(
+      (withCount) =>
+        ready.client
+          .from("ranking_pair_reviews")
+          .select(
+            "film_id_a, film_id_b",
+            withCount ? { count: "exact" } : undefined,
+          )
+          .eq("scope", scope)
+          .eq("scope_type", scopeType)
+          .order("film_id_a")
+          .order("film_id_b"),
+    );
     return new Set(
-      data.map((row) =>
+      rows.map((row) =>
         supabaseRankingPairReviewKey(row.film_id_a, row.film_id_b),
       ),
     );
@@ -676,7 +686,7 @@
    * Loads the caller's ranking entries for a set of films, each carrying
    * its real rank within the whole ranking, shaped like
    * loadSupabaseLegacyHydrationSource()'s `rankings` so
-   * buildLegacyStateFromSupabaseHydration() consumes it unchanged. The rank
+   * projectSupabaseArchiveState() consumes it unchanged. The rank
    * comes from read_ranking_positions() in SQL: a compact read only has
    * these films' own entries, so the client can't derive rank from array
    * position the way the complete read does.

@@ -1,0 +1,743 @@
+/* Presentation mode, guided showcase, ceremony stage, and recap poster export. */
+
+/* Presentation mode: read-only showcase sections using shared theme tokens. */
+.presentation-hero {
+  margin: 10px 0 38px;
+  text-align: center;
+}
+.presentation-hero h1 {
+  margin: 6px 0 8px;
+  font-size: 34px;
+}
+.presentation-hero p {
+  margin: 0 auto;
+  max-width: 560px;
+  color: var(--muted);
+}
+.presentation-stats {
+  justify-content: center;
+  margin-top: 18px;
+}
+.presentation-print-row {
+  margin-top: 16px;
+}
+.presentation-section {
+  margin: 0 0 42px;
+}
+.presentation-section > header {
+  margin: 0 0 14px;
+}
+.presentation-section > header h2 {
+  margin: 0 0 3px;
+}
+.presentation-section > header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.film-grid.presentation-top-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.presentation-film-card .film-title {
+  font-size: 13px;
+}
+.presentation-decade-rail {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.presentation-decade-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-decoration: none;
+}
+.presentation-decade-card:hover {
+  border-color: var(--accent);
+}
+.presentation-decade-card .film-poster {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.presentation-decade-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.presentation-decade-body small {
+  color: var(--muted);
+}
+.presentation-decade-film {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.presentation-franchise-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+.presentation-franchise-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-decoration: none;
+}
+.presentation-franchise-card:hover {
+  border-color: var(--accent);
+}
+.presentation-franchise-card .film-poster {
+  margin: 0;
+  width: 100%;
+  border-radius: 0;
+}
+.presentation-franchise-card .film-poster img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.presentation-franchise-body {
+  display: grid;
+  gap: 2px;
+  padding: 9px 10px;
+}
+.presentation-franchise-body small {
+  color: var(--muted);
+}
+.presentation-people-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+}
+.presentation-person-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+}
+.presentation-person-card:hover {
+  border-color: var(--accent);
+}
+.presentation-person-card .person-portrait {
+  margin: 0;
+}
+.presentation-person-body {
+  display: grid;
+  gap: 2px;
+}
+.presentation-person-body small {
+  color: var(--muted);
+}
+
+/* Guided navigation (issue #58): jump pills, prev/next, and the compact/full
+   toggle. Kept inside the normal screen cascade only - the print stylesheet
+   (presentation-print.css) hides this bar and neutralizes full mode entirely
+   so the PDF export always renders every section regardless of live
+   presenter state. */
+.presentation-nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.presentation-nav-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.presentation-nav-jumps a {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.presentation-nav-jumps a:hover {
+  border-color: var(--accent);
+}
+.presentation-nav-jumps a.presentation-jump--active {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+  font-weight: 600;
+}
+.presentation-nav-controls {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.presentation-nav-arrow {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.presentation-nav-arrow:hover {
+  border-color: var(--accent);
+}
+.presentation-nav-arrow:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* Full presentation mode: one section fills the viewport at a time. Screen
+   only - never let this leak into printing. */
+@media screen {
+  body.presentation-mode-full .app-header {
+    display: none;
+  }
+  body.presentation-mode-full [data-presentation-slide] {
+    display: none;
+  }
+  body.presentation-mode-full
+    [data-presentation-slide].presentation-slide--active {
+    display: block;
+    min-height: calc(100vh - 76px);
+  }
+  body.presentation-mode-full .presentation-nav {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    left: 10px;
+    z-index: 20;
+  }
+  body.presentation-mode-full main {
+    max-width: none;
+    padding-top: 60px;
+  }
+  /* Must match the "hide all, show only .presentation-slide--active" rule's
+     specificity pattern above, or this always-on display:flex would beat
+     display:none for the hero even while some other section is active
+     (equal-specificity rules resolve by source order, not by which one
+     "sounds more specific to the hero"). */
+  body.presentation-mode-full .presentation-hero.presentation-slide--active {
+    display: flex;
+    min-height: calc(100vh - 140px);
+    flex-direction: column;
+    justify-content: center;
+  }
+  body.presentation-mode-full .presentation-hero h1,
+  body.presentation-mode-full .presentation-section > header h2 {
+    font-size: 42px;
+  }
+}
+
+/* Awards ceremony (issue #58): the always-revealed board plus the optional,
+   presenter-local staged reveal (.ceremony-stage). */
+.ceremony-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.ceremony-year-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ceremony-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 12px;
+}
+/* A plain `display` class rule outranks the UA stylesheet's default
+   `[hidden] { display: none }` (author origin always beats user-agent
+   origin), so toggling the `hidden` property between the board and the
+   ceremony stage needs its own same-origin override here. */
+.ceremony-board[hidden],
+.ceremony-stage[hidden] {
+  display: none;
+}
+.ceremony-category-card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.ceremony-winner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.ceremony-winner .film-poster {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.ceremony-winner-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.ceremony-no-winner {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ceremony-nominee-list {
+  margin: 8px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  list-style: none;
+}
+.ceremony-nominee-list li {
+  margin-top: 3px;
+}
+.ceremony-nominee-list a {
+  color: inherit;
+}
+.ceremony-stage {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.ceremony-stage-progress {
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.ceremony-stage-category {
+  margin: 0 0 16px;
+}
+.ceremony-stage-nominees {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+/* Nominees render with the shared .film-card class (full-width "card"
+   poster, title below) so a ceremony's cards match the grid film cards
+   used elsewhere in the app (films.html, person.html) instead of a
+   bespoke small-thumb layout - this rule only adds the left-aligned text
+   .film-card itself doesn't assume. */
+.ceremony-stage-nominee.film-card {
+  text-align: left;
+}
+.ceremony-stage-nominee .film-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.ceremony-placement {
+  display: none;
+  font-style: normal;
+}
+/* Any per-nominee detail that would itself give away the consensus outcome
+   before Reveal ranking is used (the joint ceremony's per-archive support
+   breakdown and agreement badge, issue #483) stays hidden alongside
+   .ceremony-placement until the same .ceremony-revealed class appears. */
+.ceremony-revealed-only {
+  display: none;
+}
+.ceremony-stage-slide.ceremony-revealed .ceremony-stage-nominee {
+  order: var(--ceremony-placement);
+}
+.ceremony-stage-slide.ceremony-revealed .ceremony-stage-nominee--winner {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+}
+.ceremony-stage-slide.ceremony-revealed .ceremony-placement {
+  display: inline;
+}
+.ceremony-stage-slide.ceremony-revealed .ceremony-revealed-only {
+  display: block;
+}
+/* Joint ceremony rows-by-person (issue #491, revised #493): each
+   archive's own row stays visible on Reveal ranking (unlike the
+   original #491 design, which swapped it out entirely) and instead
+   sorts in place via the generic .ceremony-stage-nominee/--placement
+   reveal rules above - the same mechanic, just reached by more rows.
+   The cross-archive consensus (.ceremony-stage-by-position below)
+   becomes an *additional* section shown underneath once revealed,
+   not a replacement. Two archives sit side by side as their own
+   bordered box rather than stacked full-width rows - paired with the
+   5-column nominee grid below, that lines up ten posters across the
+   full row: a 5-nominee category fills exactly one row per archive, a
+   10-nominee category needs two. A third (or lone) archive wraps to its
+   own row instead of stretching to the full width, so poster size stays
+   consistent across every box. */
+.ceremony-stage-by-person {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+  gap: 18px;
+  margin: 0 0 16px;
+  text-align: left;
+}
+.ceremony-stage-person-row {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--page);
+}
+.ceremony-stage-person-name {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+/* Five columns per archive box - community.js's own rows never stretch
+   to a fixed pixel column count like presentation.js's single-archive
+   ceremony stage does with the base .ceremony-stage-nominees grid above
+   (scoped here so that stays unaffected), they scale with the box.
+   Denser card chrome than the base .film-card, matching the pattern
+   .person-film-grid already uses for a tighter 5-across grid, just
+   sized down further since this grid is half the page width. */
+.ceremony-stage-by-person .ceremony-stage-nominees {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+.ceremony-stage-by-person .ceremony-stage-nominee {
+  padding: 6px;
+}
+.ceremony-stage-by-person .ceremony-stage-nominee .film-poster--card {
+  width: calc(100% + 12px);
+  margin: -6px -6px 6px;
+}
+.ceremony-stage-by-person .ceremony-stage-nominee .film-title {
+  display: block;
+  font-size: 11px;
+}
+.ceremony-stage-by-person .ceremony-stage-nominee .ceremony-recipient-credit {
+  font-size: 10px;
+}
+.ceremony-stage-consensus-heading {
+  margin: 4px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+/* No bare `display` here - .ceremony-stage-by-position also carries
+   .ceremony-revealed-only (display: none by default), and a same-
+   specificity single-class rule here would win on source order and
+   defeat that hiding. The compound selector below only applies once
+   revealed, same as .ceremony-revealed-only's own reveal rule. */
+.ceremony-stage-by-position {
+  gap: 10px;
+  margin: 0 0 16px;
+  text-align: left;
+}
+.ceremony-stage-slide.ceremony-revealed .ceremony-stage-by-position {
+  display: grid;
+}
+.ceremony-stage-position-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--page);
+}
+.ceremony-stage-position-row--winner {
+  border-color: var(--accent);
+  background: var(--surface-soft);
+}
+.ceremony-stage-position-badge {
+  flex: 0 0 auto;
+  font-size: 22px;
+}
+.ceremony-stage-position-body {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  text-align: left;
+}
+.ceremony-recipient-credit {
+  display: block;
+  color: var(--muted);
+}
+.community-visual-monogram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-weight: 700;
+}
+.ceremony-stage-empty {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ceremony-stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+}
+.ceremony-stage-controls button {
+  padding: 7px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.ceremony-stage-controls button[data-ceremony-reveal] {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 15%, var(--surface));
+  color: var(--gold-ink);
+  font-weight: bold;
+}
+.ceremony-stage-controls button:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+.ceremony-stage-controls button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* Presentation packs (issue #59): a scoped pack's back-to-archive link and
+   the whole-archive view's scope picker (search + year-recap quick-picks). */
+.presentation-back-link {
+  display: inline-block;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+.presentation-back-link:hover {
+  color: var(--accent-dark);
+}
+.presentation-scope-picker {
+  position: relative;
+  max-width: 420px;
+  margin: 22px auto 0;
+  text-align: left;
+}
+.presentation-scope-picker label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.presentation-scope-picker input[type="search"] {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+.presentation-scope-results {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  overflow: hidden;
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.presentation-scope-results a {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.presentation-scope-results a:hover {
+  background: var(--surface-soft);
+}
+.presentation-scope-results a span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.presentation-scope-empty {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.presentation-scope-recap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.presentation-scope-recap a {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.presentation-scope-recap a:hover {
+  border-color: var(--accent);
+}
+
+/* Watched-year recap poster export dialog (issue #894). */
+dialog.presentation-poster-dialog {
+  width: min(680px, calc(100vw - 32px));
+  max-width: 680px;
+  max-height: 90vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow-y: auto;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
+}
+dialog.presentation-poster-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+}
+.presentation-poster-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.presentation-poster-modal-header h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.presentation-poster-modal-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+.presentation-poster-modal-close:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.presentation-poster-modal-body {
+  padding: 16px 20px;
+}
+.presentation-poster-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.presentation-poster-badge {
+  display: inline-block;
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 12px;
+}
+.presentation-poster-privacy-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.presentation-poster-preview-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 240px;
+  padding: 16px;
+  border-radius: 6px;
+  background: #090a0e;
+  border: 1px solid var(--line);
+}
+.presentation-poster-preview-img {
+  display: block;
+  max-width: 100%;
+  max-height: 54vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+.presentation-poster-loading,
+.presentation-poster-error {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.presentation-poster-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}

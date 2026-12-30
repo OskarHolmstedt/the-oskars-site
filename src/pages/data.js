@@ -18,9 +18,6 @@
   let pendingBackup = null;
   let pendingImdb = null;
   let pendingImdbFiles = {};
-  let pendingGoogleSpreadsheet = null;
-  let pendingGooglePush = null;
-  const GOOGLE_SHEETS_STORAGE_KEY = "oskars-google-sheets-spreadsheet-id";
   let legacyIntakeId = window.pageQueryParam?.("intake") || "";
   if (legacyIntakeId) {
     window.location.replace("build.html");
@@ -69,6 +66,8 @@
       awardShortlist,
       watchlistOrderGroups,
       watchedOrderGroups,
+      rankingStashBatches,
+      rankingStashEntries,
     ] = await Promise.all([
       window.fetchAllSupabaseRows((count) =>
         client
@@ -133,7 +132,51 @@
           )
           .order("id"),
       ),
+      window.fetchAllSupabaseRows((count) =>
+        client
+          .from("ranking_stashes")
+          .select(
+            "id,category,name,created_at",
+            count ? { count: "exact" } : undefined,
+          )
+          .order("created_at")
+          .order("id"),
+      ),
+      window.fetchAllSupabaseRows((count) =>
+        client
+          .from("ranking_stash_entries")
+          .select(
+            "stash_id,category,scope_key,film_id,position,created_at",
+            count ? { count: "exact" } : undefined,
+          )
+          .order("stash_id")
+          .order("scope_key")
+          .order("position")
+          .order("film_id"),
+      ),
     ]);
+    let stashEntriesByBatch = new Map();
+    for (let entry of rankingStashEntries) {
+      let list = stashEntriesByBatch.get(entry.stash_id);
+      if (!list) {
+        list = [];
+        stashEntriesByBatch.set(entry.stash_id, list);
+      }
+      list.push({
+        scope_key: entry.scope_key,
+        film_id: entry.film_id,
+        position: entry.position,
+        created_at: entry.created_at,
+      });
+    }
+    let rankingStashes = rankingStashBatches
+      .map((batch) => ({
+        category: batch.category,
+        name: batch.name,
+        created_at: batch.created_at,
+        entries: stashEntriesByBatch.get(batch.id) || [],
+      }))
+      .filter((batch) => batch.entries.length > 0);
     return {
       format: "the-oskars-supabase-backup",
       version: 1,
@@ -147,10 +190,7 @@
         awardShortlist,
         watchlistOrderGroups,
         watchedOrderGroups,
-        googleSheetsSpreadsheetId:
-          (typeof localStorage !== "undefined"
-            ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY)
-            : null) || undefined,
+        rankingStashes,
       },
     };
   }
@@ -330,10 +370,69 @@
       if (!row || typeof row !== "object" || !row.film_id) {
         throw new Error(ui("This is not a supported backup."));
       }
+      if (
+        (row.ranking_is_stashed != null &&
+          typeof row.ranking_is_stashed !== "boolean") ||
+        (row.rewatch_is_stashed != null &&
+          typeof row.rewatch_is_stashed !== "boolean") ||
+        (row.ranking_is_stashed === true && row.position != null) ||
+        (row.rewatch_is_stashed === true && row.rewatch_position != null)
+      ) {
+        throw new Error(ui("This is not a supported backup."));
+      }
     }
     for (let row of data.watchlist || []) {
       if (!row || typeof row !== "object" || !row.film_id) {
         throw new Error(ui("This is not a supported backup."));
+      }
+      if (
+        (row.is_stashed != null && typeof row.is_stashed !== "boolean") ||
+        (row.is_stashed === true && row.position != null)
+      ) {
+        throw new Error(ui("This is not a supported backup."));
+      }
+    }
+    if (data.rankingStashes != null && !Array.isArray(data.rankingStashes)) {
+      throw new Error(ui("This is not a supported backup."));
+    }
+    let seenStashedFilms = {
+      watchlist: new Set(),
+      rewatchlist: new Set(),
+      watched: new Set(),
+    };
+    for (let batch of data.rankingStashes || []) {
+      if (
+        !batch ||
+        typeof batch !== "object" ||
+        !["watchlist", "rewatchlist", "watched"].includes(batch.category) ||
+        typeof batch.name !== "string" ||
+        batch.name.trim().length < 1 ||
+        batch.name.trim().length > 100 ||
+        !Array.isArray(batch.entries)
+      ) {
+        throw new Error(ui("This is not a supported backup."));
+      }
+      let scopePattern =
+        batch.category === "watched"
+          ? /^(unrated|(0\.5|[1-4](\.5)?|5)\|(plus|minus)?)$/
+          : /^[SABCDEF][+-]?$/;
+      for (let entry of batch.entries) {
+        if (
+          !entry ||
+          typeof entry !== "object" ||
+          typeof entry.film_id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            entry.film_id,
+          ) ||
+          typeof entry.scope_key !== "string" ||
+          !scopePattern.test(entry.scope_key) ||
+          typeof entry.position !== "string" ||
+          !entry.position.trim() ||
+          seenStashedFilms[batch.category].has(entry.film_id)
+        ) {
+          throw new Error(ui("This is not a supported backup."));
+        }
+        seenStashedFilms[batch.category].add(entry.film_id);
       }
     }
     for (let ranking of data.rankings || []) {
@@ -427,9 +526,6 @@
     });
     if (error) throw error;
     window.invalidateCachedSupabaseHydrationSource?.();
-    if (value.data.googleSheetsSpreadsheetId) {
-      persistConnectedSheet(value.data.googleSheetsSpreadsheetId);
-    }
   }
 
   let dataSourcesProfile = null;
@@ -453,25 +549,6 @@
     } catch (err) {
       if (status) status.textContent = err.message || String(err);
     }
-  }
-
-  async function handleGoogleSheetDisconnect() {
-    let confirmMsg = ui(
-      "Disconnect Google Sheet? This removes the connected spreadsheet link and stops syncing. Previously imported films and archive data will stay in your account.",
-    );
-    if (!window.confirm(confirmMsg)) return;
-    persistConnectedSheet("");
-    let status = document.getElementById("dataSourcesStatus");
-    if (status) {
-      status.style.display = "block";
-      status.textContent = ui("Google Sheet disconnected.");
-    }
-    let syncStatus = document.getElementById("syncGoogleSheetStatus");
-    if (syncStatus) {
-      syncStatus.style.display = "block";
-      syncStatus.textContent = ui("Google Sheet disconnected.");
-    }
-    renderDataSources();
   }
 
   function renderDataSources(profile) {
@@ -501,11 +578,6 @@
         (w) =>
           w.url?.includes("imdb.com") || w.imdbId || w.sourceKind === "imdb",
       ).length;
-
-    let sheetId =
-      (typeof localStorage !== "undefined"
-        ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY)
-        : null) || "";
 
     grid.innerHTML = `
       <article class="data-source-card" id="dataSourceCardFresh">
@@ -577,33 +649,6 @@
         </div>
       </article>
 
-      <article class="data-source-card" id="dataSourceCardSheets">
-        <div class="data-source-card-header">
-          <span class="eyebrow">${escape(ui("Path 4 · Google Sheets"))}</span>
-          <span class="data-source-badge ${sheetId ? "data-source-badge--connected" : "data-source-badge--disconnected"}">
-            ${escape(sheetId ? ui("Connected") : ui("Not connected"))}
-          </span>
-        </div>
-        <h3>${escape(ui("Google Sheets"))}</h3>
-        <p>${escape(
-          sheetId
-            ? ui("Connected spreadsheet ID: {id}. Two-way sync ready.", {
-                id: sheetId.length > 20 ? sheetId.slice(0, 16) + "…" : sheetId,
-              })
-            : ui(
-                "Create a workbook on Google Drive or connect an existing sheet.",
-              ),
-        )}</p>
-        <div class="data-actions">
-          ${
-            sheetId
-              ? `<button id="disconnectGoogleSheetSourceBtn" type="button" class="button-secondary button-danger-subtle">${escape(ui("Disconnect"))}</button>
-                 <a href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}/edit" target="_blank" rel="noopener noreferrer" class="button-link button-secondary">${escape(ui("Open in Sheets ↗"))}</a>
-                 <a href="#spreadsheetTemplates" class="button-link">${escape(ui("Sync / Push"))}</a>`
-              : `<a href="#spreadsheetTemplates" class="button-link">${escape(ui("Connect sheet"))}</a>`
-          }
-        </div>
-      </article>
     `;
 
     document
@@ -700,87 +745,7 @@
     document
       .getElementById("disconnectLetterboxdSourceBtn")
       ?.addEventListener("click", handleLetterboxdDisconnect);
-    document
-      .getElementById("disconnectGoogleSheetSourceBtn")
-      ?.addEventListener("click", handleGoogleSheetDisconnect);
-  }
-
-  function updateConnectedSheetUI(id) {
-    pendingGooglePush = null;
-    let pushApply = document.getElementById("pushGoogleSheetApplyBtn");
-    if (pushApply) pushApply.disabled = true;
-    let connectedSheetInput = document.getElementById("connectedSheetInput");
-    let openConnectedSheetLink = document.getElementById(
-      "openConnectedSheetLink",
-    );
-    let disconnectConnectedSheetBtn = document.getElementById(
-      "disconnectConnectedSheetBtn",
-    );
-    let connectedSheetWorkflow = document.getElementById(
-      "connectedSheetWorkflow",
-    );
-    let syncGoogleSheetBtn = document.getElementById("syncGoogleSheetBtn");
-    let syncGoogleSheetApplyBtn = document.getElementById(
-      "syncGoogleSheetApplyBtn",
-    );
-    let pushToGoogleSheetBtn = document.getElementById("pushToGoogleSheetBtn");
-
-    if (connectedSheetInput) connectedSheetInput.value = id || "";
-    if (id) {
-      let sheetUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
-      if (openConnectedSheetLink) {
-        openConnectedSheetLink.href = sheetUrl;
-        if (openConnectedSheetLink.style) {
-          openConnectedSheetLink.style.display = "inline-flex";
-        }
-      }
-      if (disconnectConnectedSheetBtn) {
-        disconnectConnectedSheetBtn.style.display = "inline-flex";
-      }
-      if (connectedSheetWorkflow?.style) {
-        connectedSheetWorkflow.style.display = "block";
-      }
-      if (syncGoogleSheetBtn) syncGoogleSheetBtn.disabled = false;
-      if (pushToGoogleSheetBtn) pushToGoogleSheetBtn.disabled = false;
-    } else {
-      if (openConnectedSheetLink) {
-        openConnectedSheetLink.href = "#";
-        if (openConnectedSheetLink.style) {
-          openConnectedSheetLink.style.display = "none";
-        }
-      }
-      if (disconnectConnectedSheetBtn) {
-        disconnectConnectedSheetBtn.style.display = "none";
-      }
-      if (connectedSheetWorkflow?.style) {
-        connectedSheetWorkflow.style.display = "none";
-      }
-      if (syncGoogleSheetBtn) syncGoogleSheetBtn.disabled = true;
-      if (syncGoogleSheetApplyBtn) syncGoogleSheetApplyBtn.disabled = true;
-      if (pushToGoogleSheetBtn) pushToGoogleSheetBtn.disabled = true;
-    }
-  }
-
-  function persistConnectedSheet(id) {
-    if (typeof localStorage !== "undefined") {
-      if (id) {
-        localStorage.setItem(GOOGLE_SHEETS_STORAGE_KEY, id);
-      } else {
-        localStorage.removeItem(GOOGLE_SHEETS_STORAGE_KEY);
-      }
-    }
-    updateConnectedSheetUI(id || "");
-    renderDataSources();
-    window
-      .ensureSupabaseClient?.()
-      .then((ready) => {
-        ready?.client?.auth
-          ?.updateUser?.({
-            data: { googleSheetsSpreadsheetId: id || null },
-          })
-          .catch(() => {});
-      })
-      .catch(() => {});
+    document;
   }
 
   // Each entry covers one piece of the archive so a user can delete just
@@ -1043,10 +1008,7 @@
         refreshed.franchises,
       ),
     );
-    Object.assign(
-      window.state,
-      window.buildLegacyStateFromSupabaseHydration(refreshed),
-    );
+    Object.assign(window.state, window.projectSupabaseArchiveState(refreshed));
     window.rebuildAggregates();
     hasArchiveData = !archiveIsEmpty(refreshed);
     renderWorkspace();
@@ -1372,6 +1334,7 @@
           try {
             let result = await window.applyImportProposal(pendingLetterboxd, {
               onProgress,
+              persist: window.persistSupabaseImportProposal,
             });
             if (!result?.ok)
               throw new Error(
@@ -1529,6 +1492,7 @@
           try {
             let result = await window.applyImportProposal(pendingImdb, {
               onProgress,
+              persist: window.persistSupabaseImportProposal,
             });
             if (!result?.ok)
               throw new Error(
@@ -1562,52 +1526,6 @@
         }
       });
 
-    let connectedSheetInput = document.getElementById("connectedSheetInput");
-    let syncGoogleSheetApplyBtn = document.getElementById(
-      "syncGoogleSheetApplyBtn",
-    );
-    let googleDriveFeedback = document.getElementById("googleDriveFeedback");
-    let syncGoogleSheetStatus = document.getElementById(
-      "syncGoogleSheetStatus",
-    );
-
-    let initialSheetId =
-      typeof localStorage !== "undefined"
-        ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY) || ""
-        : "";
-    updateConnectedSheetUI(initialSheetId);
-
-    async function syncConnectedSheetMetadata() {
-      let ready = await window.ensureSupabaseClient?.().catch(() => null);
-      if (!ready) return;
-      let auth = await window.resolveSupabaseAuthState?.().catch(() => null);
-      if (auth?.status !== "signed-in" || !auth.user) return;
-      let cloudSheetId =
-        auth.user.user_metadata?.googleSheetsSpreadsheetId ||
-        auth.user.user_metadata?.google_sheets_spreadsheet_id;
-      let localSheetId =
-        typeof localStorage !== "undefined"
-          ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY)
-          : null;
-      if (!localSheetId && cloudSheetId) {
-        if (typeof localStorage !== "undefined") {
-          localStorage.setItem(GOOGLE_SHEETS_STORAGE_KEY, cloudSheetId);
-        }
-        updateConnectedSheetUI(cloudSheetId);
-      } else if (
-        localSheetId &&
-        !cloudSheetId &&
-        ready.client?.auth?.updateUser
-      ) {
-        ready.client.auth
-          .updateUser({
-            data: { googleSheetsSpreadsheetId: localSheetId },
-          })
-          .catch(() => {});
-      }
-    }
-    syncConnectedSheetMetadata();
-
     function handleHashNavigation() {
       let hash = window.location.hash;
       if (!hash) return;
@@ -1625,395 +1543,10 @@
     handleHashNavigation();
     window.addEventListener?.("hashchange", handleHashNavigation);
 
-    document
-      .getElementById("saveConnectedSheetBtn")
-      ?.addEventListener("click", () => {
-        let raw = connectedSheetInput?.value.trim() || "";
-        let match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-        let id = match ? match[1] : raw;
-        if (id) {
-          persistConnectedSheet(id);
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.style.display = "block";
-            syncGoogleSheetStatus.textContent = ui(
-              "Connected spreadsheet ID saved.",
-            );
-          }
-        } else {
-          persistConnectedSheet("");
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.style.display = "none";
-            syncGoogleSheetStatus.textContent = "";
-          }
-        }
-      });
-
-    document
-      .getElementById("disconnectConnectedSheetBtn")
-      ?.addEventListener("click", handleGoogleSheetDisconnect);
-
-    document
-      .getElementById("createGoogleSheetBtn")
-      ?.addEventListener("click", async (event) => {
-        let button = event.currentTarget;
-        button.disabled = true;
-        if (googleDriveFeedback) {
-          googleDriveFeedback.style.display = "block";
-          googleDriveFeedback.textContent = ui(
-            "Creating spreadsheet on Google Drive…",
-          );
-        }
-        try {
-          let populate =
-            document.getElementById("populateFromArchiveCheckbox")?.checked !==
-            false;
-          if (populate) await ensureArchive();
-          let created = await window.createGoogleSheetsDocument({
-            populateFromArchive: populate,
-          });
-          persistConnectedSheet(created.spreadsheetId);
-          if (googleDriveFeedback) {
-            googleDriveFeedback.innerHTML = `<div class="data-import-success"><strong>${escape(ui("Created spreadsheet:"))} <a href="${escape(created.spreadsheetUrl)}" target="_blank" rel="noopener noreferrer">${escape(created.title)} ↗</a></strong><p class="data-help-text" style="margin: 4px 0 0;">${escape(ui("Your sheet is connected. Edit films in Google Sheets, then sync back anytime."))}</p></div>`;
-          }
-        } catch (error) {
-          if (googleDriveFeedback) {
-            googleDriveFeedback.textContent = window.formatGoogleSheetsError
-              ? window.formatGoogleSheetsError(error)
-              : error.message || String(error);
-          }
-        } finally {
-          button.disabled = false;
-        }
-      });
-
-    let googleSheetProgress = document.getElementById("googleSheetProgress");
-    function showGoogleSheetProgress(message, done, total) {
-      if (googleSheetProgress) {
-        googleSheetProgress.hidden = false;
-        googleSheetProgress.style.display = "block";
-        googleSheetProgress.max = total || 1;
-        if (done > 0) googleSheetProgress.value = done;
-        else googleSheetProgress.removeAttribute("value");
-      }
-      if (syncGoogleSheetStatus) {
-        syncGoogleSheetStatus.style.display = "block";
-        syncGoogleSheetStatus.textContent = message;
-      }
-    }
-    function hideGoogleSheetProgress() {
-      if (googleSheetProgress) {
-        googleSheetProgress.hidden = true;
-        googleSheetProgress.style.display = "none";
-      }
-    }
-    function renderGoogleSheetReview(proposal) {
-      let report = proposal.report;
-      let counts = [
-        [report.filmsAdded || 0, ui("New films")],
-        [report.filmsMerged || 0, ui("Updated films")],
-        [report.watchlistItemsParsed || 0, ui("Watchlist items")],
-        [report.awardsAdded || 0, ui("Award nominations")],
-      ];
-      let diagnostics = [...new Set(report.warnings || [])].filter(
-        (warning) => !String(warning).startsWith("$proposal:"),
-      );
-      if (report.skipped)
-        diagnostics.push(
-          ui("{count} rows could not be read.", { count: report.skipped }),
-        );
-      if (report.awardsRejected)
-        diagnostics.push(
-          ui("{count} award nominations could not be imported.", {
-            count: report.awardsRejected,
-          }),
-        );
-      let problems = window
-        .googleSheetsImportProblemGroups(report)
-        .map(
-          (group) =>
-            `<details><summary>${escape(ui(group.label))} (${group.lines.length})</summary><ul>${group.lines.map((line) => `<li>${escape(line)}</li>`).join("")}</ul></details>`,
-        )
-        .join("");
-      let heading = proposal.allowed
-        ? ui("Ready to import")
-        : ui("Nothing ready to import");
-      let explanation = proposal.allowed
-        ? ui("Review what was found, then confirm to save it to your archive.")
-        : proposal.validation.errors.every(
-              (error) => error.path === "$proposal",
-            )
-          ? ui("Your archive already matches this sheet.")
-          : ui(
-              "Check the issues below and read the sheet again before importing.",
-            );
-      return `<div class="data-import-confirm-card"><h4>${escape(heading)}</h4><p>${escape(explanation)}</p><div class="data-import-stats-grid">${counts.map(([count, label]) => `<div class="data-import-stat-item"><span class="data-import-stat-val">${count}</span><span class="data-import-stat-lbl">${escape(label)}</span></div>`).join("")}</div>${problems}${diagnostics.length ? `<div class="data-import-warnings">${diagnostics.map((warning) => `<p>${escape(warning)}</p>`).join("")}</div>` : `<p>${escape(ui("No import issues were reported."))}</p>`}</div>`;
-    }
-
-    document
-      .getElementById("syncGoogleSheetBtn")
-      ?.addEventListener("click", async (event) => {
-        let button = event.currentTarget;
-        let spreadsheetId =
-          (typeof localStorage !== "undefined"
-            ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY)
-            : null) || connectedSheetInput?.value.trim();
-        let match = spreadsheetId?.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-        if (match) spreadsheetId = match[1];
-
-        if (!spreadsheetId) {
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.style.display = "block";
-            syncGoogleSheetStatus.textContent = ui(
-              "Please connect a spreadsheet first.",
-            );
-          }
-          return;
-        }
-
-        pendingGoogleSpreadsheet = null;
-        button.disabled = true;
-        showGoogleSheetProgress(ui("Reading Google Sheet…"));
-        if (syncGoogleSheetApplyBtn) syncGoogleSheetApplyBtn.disabled = true;
-        if (syncGoogleSheetStatus) {
-          syncGoogleSheetStatus.style.display = "block";
-          syncGoogleSheetStatus.textContent = ui(
-            "Connecting to Google Sheets…",
-          );
-        }
-
-        try {
-          let accessToken = await window.requestGoogleAccessToken({
-            write: false,
-          });
-          let metadata = await window.fetchGoogleSpreadsheetMetadata(
-            spreadsheetId,
-            accessToken,
-          );
-          let ranges = [];
-          if (!metadata.sheetTitles.includes("Watched")) {
-            throw new Error(ui("Spreadsheet must contain a 'Watched' sheet."));
-          }
-          ranges.push("'Watched'");
-          if (metadata.sheetTitles.includes("Watchlist")) {
-            ranges.push("'Watchlist'");
-          }
-          if (metadata.sheetTitles.includes("Awards")) {
-            ranges.push("'Awards'");
-          }
-
-          let valuesResult = await window.fetchGoogleSheetValues(
-            spreadsheetId,
-            ranges,
-            accessToken,
-          );
-          let watchedRows = [];
-          let watchlistRows = [];
-          let awardsRows = [];
-          for (let valueRange of valuesResult.valueRanges || []) {
-            let r = valueRange.range || "";
-            if (r.startsWith("'Watched'") || r.startsWith("Watched")) {
-              watchedRows = valueRange.values || [];
-            } else if (
-              r.startsWith("'Watchlist'") ||
-              r.startsWith("Watchlist")
-            ) {
-              watchlistRows = valueRange.values || [];
-            } else if (r.startsWith("'Awards'") || r.startsWith("Awards")) {
-              awardsRows = valueRange.values || [];
-            }
-          }
-
-          await ensureArchive();
-          pendingGoogleSpreadsheet = window.proposeGoogleSpreadsheetSync(
-            { watchedRows, watchlistRows, awardsRows },
-            {
-              spreadsheetId,
-              sourceName: metadata.title,
-            },
-          );
-
-          if (syncGoogleSheetStatus)
-            syncGoogleSheetStatus.innerHTML = renderGoogleSheetReview(
-              pendingGoogleSpreadsheet,
-            );
-          if (syncGoogleSheetApplyBtn) {
-            syncGoogleSheetApplyBtn.disabled =
-              !pendingGoogleSpreadsheet.allowed;
-          }
-        } catch (error) {
-          pendingGoogleSpreadsheet = null;
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.textContent = window.formatGoogleSheetsError
-              ? window.formatGoogleSheetsError(error)
-              : error.message || String(error);
-          }
-        } finally {
-          hideGoogleSheetProgress();
-          button.disabled = false;
-        }
-      });
-
-    document
-      .getElementById("syncGoogleSheetApplyBtn")
-      ?.addEventListener("click", async (event) => {
-        if (!pendingGoogleSpreadsheet) return;
-        let button = event.currentTarget;
-        button.disabled = true;
-        let readButton = document.getElementById("syncGoogleSheetBtn");
-        if (readButton) readButton.disabled = true;
-        showGoogleSheetProgress(ui("Saving to your archive…"));
-        if (syncGoogleSheetStatus) {
-          syncGoogleSheetStatus.textContent = ui(
-            "Saving to your account… this can take a while for a large import. Don't close this tab.",
-          );
-        }
-        try {
-          let result = await window.applyImportProposal(
-            pendingGoogleSpreadsheet,
-            {
-              onProgress: (label, done, total) =>
-                showGoogleSheetProgress(
-                  `${ui("Saving to your archive…")} ${ui(label)}`,
-                  done,
-                  total,
-                ),
-            },
-          );
-          if (!result?.ok)
-            throw new Error(result?.errors?.join(" ") || ui("Import failed."));
-          await refreshSource();
-          let importedCount =
-            pendingGoogleSpreadsheet?.report?.filmsAdded ||
-            pendingGoogleSpreadsheet?.report?.archiveAdded ||
-            0;
-          let celebrationText =
-            importedCount > 0
-              ? ui(
-                  "Your {count} films are in! Explore your decades or head to Home.",
-                  { count: importedCount },
-                )
-              : ui("Spreadsheet sync saved to your account.");
-          let watchlistCount =
-            pendingGoogleSpreadsheet?.report?.watchlistItemsAdded ||
-            pendingGoogleSpreadsheet?.report?.watchlistAdded ||
-            0;
-          let watchlistCta =
-            watchlistCount > 0
-              ? `<a class="button-link button-secondary" href="watchlist.html">${escape(ui("Organise watchlist"))}</a>`
-              : "";
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.innerHTML = `<div class="data-import-success"><strong>${escape(celebrationText)}</strong><div class="data-actions" style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;"><a class="button-link" href="periods.html">${escape(ui("Explore your decades →"))}</a><a class="button-link button-secondary" href="index.html">${escape(ui("Go to Home"))}</a>${watchlistCta}</div></div>`;
-          }
-          pendingGoogleSpreadsheet = null;
-        } catch (error) {
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.textContent = window.formatGoogleSheetsError
-              ? window.formatGoogleSheetsError(error)
-              : error.message || String(error);
-          }
-          button.disabled = false;
-        } finally {
-          hideGoogleSheetProgress();
-          if (readButton) readButton.disabled = false;
-        }
-      });
-
-    let pushGoogleSheetApplyBtn = document.getElementById(
-      "pushGoogleSheetApplyBtn",
-    );
-    function connectedSpreadsheetId() {
-      let value =
-        (typeof localStorage !== "undefined"
-          ? localStorage.getItem(GOOGLE_SHEETS_STORAGE_KEY)
-          : "") || connectedSheetInput?.value.trim();
-      return value?.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1] || value;
-    }
-    document
-      .getElementById("pushToGoogleSheetBtn")
-      ?.addEventListener("click", async (event) => {
-        let button = event.currentTarget;
-        let spreadsheetId = connectedSpreadsheetId();
-        if (!spreadsheetId) return;
-        pendingGooglePush = null;
-        button.disabled = true;
-        showGoogleSheetProgress(ui("Reading Google Sheet…"));
-        if (pushGoogleSheetApplyBtn) pushGoogleSheetApplyBtn.disabled = true;
-        if (syncGoogleSheetStatus) {
-          syncGoogleSheetStatus.style.display = "block";
-          syncGoogleSheetStatus.textContent = ui("Reading Google Sheet…");
-        }
-        try {
-          await refreshSource();
-          pendingGooglePush =
-            await window.previewGoogleSpreadsheetArchive(spreadsheetId);
-          if (syncGoogleSheetStatus) {
-            syncGoogleSheetStatus.textContent = [
-              ui(
-                "Review push: {films} watched films, {watchlist} watchlist items, {awards} award placements, {removed} award placements removed.",
-                {
-                  films: pendingGooglePush.filmsPushed,
-                  watchlist: pendingGooglePush.watchlistPushed,
-                  awards: pendingGooglePush.awardsPushed,
-                  removed: pendingGooglePush.awardsCleared,
-                },
-              ),
-              ui(
-                "Watched and Watchlist values will be replaced, including extra columns. Awards changes are listed below; other Awards cells and formatting are preserved. Sync any Sheet edits you want to keep before pushing.",
-              ),
-              ...pendingGooglePush.warnings,
-              ...pendingGooglePush.awardChanges,
-            ].join("\n\n");
-          }
-          if (pushGoogleSheetApplyBtn)
-            pushGoogleSheetApplyBtn.disabled = !pendingGooglePush.hasChanges;
-        } catch (error) {
-          if (syncGoogleSheetStatus)
-            syncGoogleSheetStatus.textContent =
-              window.formatGoogleSheetsError(error);
-        } finally {
-          hideGoogleSheetProgress();
-          button.disabled = false;
-        }
-      });
-    pushGoogleSheetApplyBtn?.addEventListener("click", async () => {
-      if (!pendingGooglePush) return;
-      let previewButton = document.getElementById("pushToGoogleSheetBtn");
-      pushGoogleSheetApplyBtn.disabled = true;
-      showGoogleSheetProgress(ui("Writing to Google Sheet…"));
-      if (previewButton) previewButton.disabled = true;
-      try {
-        let result = await window.writeGoogleSpreadsheetArchive(
-          connectedSpreadsheetId(),
-          { plan: pendingGooglePush },
-        );
-        if (syncGoogleSheetStatus)
-          syncGoogleSheetStatus.textContent = ui(
-            "Archive pushed to Google Sheets ({films} films, {watchlist} watchlist items, {awards} award placements).",
-            {
-              films: result.filmsPushed,
-              watchlist: result.watchlistPushed,
-              awards: result.awardsPushed,
-            },
-          );
-      } catch (error) {
-        if (syncGoogleSheetStatus)
-          syncGoogleSheetStatus.textContent =
-            window.formatGoogleSheetsError(error);
-      } finally {
-        hideGoogleSheetProgress();
-        pendingGooglePush = null;
-        if (previewButton) previewButton.disabled = false;
-      }
-    });
-
     initImportTabs();
   }
 
-  const IMPORT_TAB_PANELS = [
-    "letterboxdImport",
-    "imdbImport",
-    "spreadsheetTemplates",
-  ];
+  const IMPORT_TAB_PANELS = ["letterboxdImport", "imdbImport"];
 
   function switchImportTab(panelId) {
     if (!IMPORT_TAB_PANELS.includes(panelId)) return;

@@ -3,10 +3,15 @@
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let container = document.getElementById("franchisesPage");
-  let franchiseIndex =
-    window.ensureFranchiseIndex?.() || window.state.franchisesById || {};
+  let directFilmsById = null;
+  let directWatchlistById = null;
+  let directProjectsBySource = null;
+  let franchiseIndex = directMode
+    ? {}
+    : window.ensureFranchiseIndex?.() || window.state.franchisesById || {};
 
   let sortValues = new Set([
     "total",
@@ -67,11 +72,12 @@
   }
 
   function franchiseRatingStatistics(franchise) {
+    let filmsLookup = directFilmsById || window.state?.filmsById || {};
     return (
       franchise.ratingStatistics ||
       window.collectionRatingStatistics(
         (franchise.films || [])
-          .map((entry) => window.state.filmsById?.[entry.filmId])
+          .map((entry) => filmsLookup[entry.filmId])
           .filter(Boolean),
       )
     );
@@ -166,19 +172,22 @@
   }
 
   function franchiseYearRange(franchise) {
+    let filmsLookup = directFilmsById || window.state?.filmsById || {};
     let years = (franchise.films || [])
-      .map((entry) => window.state.filmsById?.[entry.filmId]?.year)
+      .map((entry) => filmsLookup[entry.filmId]?.year)
       .concat(
         (franchise.otherFilms || []).map(
           (entry) =>
-            (window.state.watchedOther || []).find(
+            (window.state?.watchedOther || []).find(
               (film) => film.id === entry.filmId,
             )?.year,
         ),
       )
       .concat(
-        (franchise.watchlistFilms || []).map(
-          (entry) => window.findWatchlistItemById?.(entry.itemId)?.year,
+        (franchise.watchlistFilms || []).map((entry) =>
+          directWatchlistById
+            ? directWatchlistById[entry.itemId]?.year
+            : window.findWatchlistItemById?.(entry.itemId)?.year,
         ),
       )
       .map(Number)
@@ -201,25 +210,38 @@
   function renderCard(franchise, index = 0) {
     let completion = window.franchiseCompletion(franchise);
     let ratings = franchiseRatingStatistics(franchise);
-    let deckFilms = window
-      .rankByAllTimeRank([
-        ...window.franchiseArchiveFilms(franchise),
-        ...window.franchiseOtherFilms(franchise),
-      ])
-      .slice(0, 5);
+    let watchedFilms = directFilmsById
+      ? (franchise.films || [])
+          .map((entry) => directFilmsById[entry.filmId])
+          .filter(Boolean)
+      : [
+          ...window.franchiseArchiveFilms(franchise),
+          ...window.franchiseOtherFilms(franchise),
+        ];
+    let deckFilms = window.rankByAllTimeRank(watchedFilms).slice(0, 5);
     let deck = deckFilms.length
       ? window.renderPosterDeck(deckFilms, {
           priority: index < 4 ? "high" : undefined,
         })
       : "";
-    let project = window.projectForSource("franchise", franchise.id);
+    let project = directProjectsBySource
+      ? directProjectsBySource.get(
+          `franchise:${String(franchise.id).toLowerCase()}`,
+        )?.project || null
+      : window.projectForSource("franchise", franchise.id);
     return `<article class="franchise-card franchise-card--poster${project ? " franchise-card--project" : ""}">${deck ? `<div class="franchise-card-poster">${deck}</div>` : ""}<div class="franchise-card-body"><div class="franchise-card-heading"><h2><a href="${escape(window.franchisePageUrl(franchise.id))}">${escape(franchise.name)}</a></h2>${franchiseProjectMarker(project)}</div>${franchiseRatingHtml(ratings)}${franchiseStatsHtml(completion, franchise.childIds.length)}<div class="franchise-completion"><span><b>${escape(completion.percent)}%</b> ${escape(ui("complete"))}</span><div class="project-progress-meter" aria-label="${escape(ui("{percent} percent complete", { percent: completion.percent }))}"><span style="width:${escape(completion.percent)}%"></span></div></div></div></article>`;
   }
 
   function renderRow(franchise, index = 0) {
     let completion = window.franchiseCompletion(franchise);
     let ratings = franchiseRatingStatistics(franchise);
-    let representative = window.franchiseRepresentativeFilm(franchise);
+    let representative = directFilmsById
+      ? window.rankByAllTimeRank(
+          (franchise.films || [])
+            .map((entry) => directFilmsById[entry.filmId])
+            .filter(Boolean),
+        )[0] || null
+      : window.franchiseRepresentativeFilm(franchise);
     let priority = index < 4 ? "high" : undefined;
     let thumb = representative
       ? window.renderFilmPoster(representative, "thumb", { priority })
@@ -231,8 +253,10 @@
   function render() {
     let finishRenderTimer =
       window.startOskarsPerformance?.("franchises:render");
-    franchiseIndex =
-      window.ensureFranchiseIndex?.() || window.state.franchisesById || {};
+    if (!directMode) {
+      franchiseIndex =
+        window.ensureFranchiseIndex?.() || window.state.franchisesById || {};
+    }
     let allFranchises = Object.values(franchiseIndex || {});
     let browseableRoots = allRoots();
     let roots = sortRoots(filteredRoots(browseableRoots));
@@ -304,6 +328,7 @@
       ${roots.length ? `${paginationControls}${view === "grid" ? `<div class="franchise-grid">${cardHtml}</div>` : listTable}${paginationControls}` : `<div class="detail-empty">${escape(ui("No franchises match these filters."))}</div>`}`
         : `<div class="detail-empty"><h2>${escape(ui("No franchise metadata yet"))}</h2><p>${escape(ui("Add memberships from a film page’s Edit mode."))}</p></div>`
     }`;
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.();
   }
 
@@ -380,6 +405,25 @@
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   });
 
-  render();
+  if (directMode) {
+    window
+      .loadSupabaseHydrationDomains([
+        "watched",
+        "rankings",
+        "franchises",
+        "franchiseWatchlist",
+        "ownProjects",
+      ])
+      .then((source) => {
+        let archive = window.buildSupabaseFranchiseArchive(source);
+        franchiseIndex = archive.franchiseIndex;
+        directFilmsById = archive.filmsById;
+        directWatchlistById = archive.watchlistById;
+        directProjectsBySource = archive.projectsBySource;
+        render();
+      });
+  } else {
+    render();
+  }
   window.addEventListener?.("oskars:localechange", render);
 })();

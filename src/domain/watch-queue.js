@@ -43,7 +43,10 @@
    * @returns {WatchlistItem[]}
    */
   window.watchQueueCandidates = function (filters = {}, options = {}) {
-    return (state.watchlist || []).filter((item) =>
+    let source = Array.isArray(options.watchlist)
+      ? options.watchlist
+      : window.state?.watchlist || [];
+    return source.filter((item) =>
       window.filmMatchesFilters(item, filters, options),
     );
   };

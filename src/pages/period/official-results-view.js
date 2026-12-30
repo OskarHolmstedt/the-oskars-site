@@ -1,18 +1,27 @@
 /** @file Selects and renders read-only official award results for one year page. */
 
 /**
- * Returns one official source period when it contains nominations.
- * @param {string} periodKey Source period key.
+ * Returns every populated ceremony covering a calendar year for one source.
+ * @param {string} year Four-digit calendar year.
  * @param {string} [sourceId] Official source id.
- * @returns {{source: OfficialResultsSource, period: OfficialResultsPeriod}|null}
+ * @returns {{source: OfficialResultsSource, period: OfficialResultsPeriod, periodKey: string}[]}
  */
-window.officialResultsPeriod = function (
-  periodKey,
+window.officialResultsPeriodsForYear = function (
+  year,
   sourceId = "academy-awards",
 ) {
   let source = window.state?.officialResults?.[sourceId];
-  let period = source?.periods?.[periodKey];
-  return period?.nominations?.length ? { source, period } : null;
+  if (!source) return [];
+  return Object.entries(source.periods || {})
+    .filter(
+      ([periodKey, period]) =>
+        window.officialResultPeriodYears(periodKey).includes(year) &&
+        period?.nominations?.length,
+    )
+    .sort(([left], [right]) =>
+      left.localeCompare(right, undefined, { numeric: true }),
+    )
+    .map(([periodKey, period]) => ({ source, period, periodKey }));
 };
 
 /**
@@ -20,6 +29,8 @@ window.officialResultsPeriod = function (
  * @param {Object} input Official period rendering context.
  * @param {OfficialResultsSource} input.source Official source metadata.
  * @param {OfficialResultsPeriod} input.period Official source period.
+ * @param {string} input.year Calendar year being viewed.
+ * @param {string} input.periodKey Original ceremony period key.
  * @param {boolean} [input.canEdit] Whether to offer add-to-watchlist/watched actions for unseen nominees.
  * @param {OfficialAwardPeriodComparison|null} [input.personalComparison] Personal winner comparison.
  * @param {(value:*) => string} [input.escape] HTML escaper.
@@ -28,6 +39,8 @@ window.officialResultsPeriod = function (
 window.renderPeriodOfficialResults = function ({
   source,
   period,
+  year,
+  periodKey,
   canEdit = true,
   personalComparison = null,
   escape = window.pageEscape,
@@ -54,13 +67,18 @@ window.renderPeriodOfficialResults = function ({
     );
     let film = nomination.filmRef;
     let titleHtml = window.formatDisplayListHtml(
-      window
-        .officialNominationFilms(nomination)
-        .map(({ title, filmRef }) =>
-          filmRef?.id
-            ? `<a class="official-result-film" href="${escape(window.filmPageUrl(filmRef.id))}">${escape(title)}</a>`
-            : `<span class="official-result-film">${escape(title)}</span>`,
-        ),
+      window.officialNominationFilms(nomination).map(({ title, filmRef }) => {
+        let releaseYear = String(filmRef?.year || "");
+        let knownYear = /^\d{4}$/.test(releaseYear);
+        let sameYear = releaseYear === year;
+        let yearLabel = knownYear
+          ? `${releaseYear} · ${ui(sameYear ? "This year" : "Different year")}`
+          : ui("Release year unknown");
+        let titleLink = filmRef?.id
+          ? `<a class="official-result-film" href="${escape(window.filmPageUrl(filmRef.id))}">${escape(title)}</a>`
+          : `<span class="official-result-film">${escape(title)}</span>`;
+        return `<span class="official-result-film-entry">${titleLink} <span class="official-result-release-year${knownYear && !sameYear ? " is-other-year" : ""}">${escape(yearLabel)}</span></span>`;
+      }),
       escape,
     );
     // A nominee not yet in the viewer's own collection gets explicit,
@@ -127,8 +145,15 @@ window.renderPeriodOfficialResults = function ({
   let ceremony = period.ceremony
     ? `${ui("Ceremony")} ${period.ceremony} · `
     : "";
+  let context = [
+    ui("Award year: {year}", { year: periodKey }),
+    ...(window.officialResultPeriodYears(periodKey).length > 1
+      ? [ui("This ceremony is shown in each year it covers.")]
+      : []),
+  ].join(" · ");
   return `<section class="official-results-view" aria-label="${escape(ui("Official results"))}">
     <header><div><span class="eyebrow">${escape(source.name)}</span><h2>${escape(ui("Official results"))}</h2></div><p>${escape(ceremony)}${nominations.length} ${escape(ui("Nominations"))} · ${winners} ${escape(ui("Winners"))}</p></header>
+    <p class="official-results-year-context">${escape(context)}</p>
     <div class="official-results-grid">${categoryHtml}</div>
   </section>`;
 };

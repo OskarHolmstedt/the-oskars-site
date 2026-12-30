@@ -113,7 +113,7 @@ window.recordEdit = function (entry = {}) {
     sheetHint: String(entry.sheetHint || "").trim(),
     changes: Array.isArray(entry.changes) ? entry.changes : [],
     appliedAt: "",
-    undo: window.normalizeEditLogUndo?.(entry.undo) || null,
+    undo: null,
     undoneAt: "",
     undoEntryId: "",
     context: entry.context || {},

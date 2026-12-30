@@ -117,7 +117,6 @@
       );
       if (row) row.want_to_rewatch = Boolean(wantToRewatch);
     }
-    window.invalidateCachedSupabaseHydrationSource?.();
   };
 
   /**
@@ -158,7 +157,6 @@
         row.rewatch_tier_modifier = modifier || null;
       }
     }
-    window.invalidateCachedSupabaseHydrationSource?.();
   };
 
   /**

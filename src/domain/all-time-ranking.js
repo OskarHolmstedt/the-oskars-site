@@ -80,14 +80,14 @@ window.recomputeAllTimeRankProjections = function () {
   let watchedFilms = (window.state.watchedOther || []).filter(
     (film) => film?.title && Number(film.allTimeRank) > 0,
   );
+  let seenIdentities = new Set();
   let allTimeFilms = [...sourceFilms, ...watchedFilms]
-    .filter(
-      (film, index, films) =>
-        films.findIndex(
-          (candidate) =>
-            rankingFilmIdentity(candidate) === rankingFilmIdentity(film),
-        ) === index,
-    )
+    .filter((film) => {
+      let identity = rankingFilmIdentity(film);
+      if (seenIdentities.has(identity)) return false;
+      seenIdentities.add(identity);
+      return true;
+    })
     .sort((left, right) =>
       window.compareByAllTimeRank(left, right, rankingComparatorFilmOf, {
         yearFallback: false,

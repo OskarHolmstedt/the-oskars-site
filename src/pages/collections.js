@@ -121,14 +121,33 @@
     unavailable = false;
     render(false);
     try {
+      let directMode =
+        typeof window.loadSupabaseHydrationDomains === "function";
       let [dataResult, customResult] = await Promise.allSettled([
-        window
-          .ensureOskarsData({ domains: window.OSKARS_ENTRY_HYDRATION_DOMAINS })
-          .then(() =>
-            window.peopleDirectoryEdgesNeeded?.()
-              ? window.loadPeopleDirectoryEdges()
-              : null,
-          ),
+        directMode
+          ? Promise.all([
+              window.loadSupabaseHydrationDomains([
+                "watched",
+                "watchlist",
+                "rankings",
+                "franchises",
+                "people",
+              ]),
+              typeof window.loadSupabasePeopleDirectoryEdges === "function"
+                ? window.loadSupabasePeopleDirectoryEdges({
+                    allWatchlistItems: true,
+                  })
+                : Promise.resolve([]),
+            ])
+          : window
+              .ensureOskarsData({
+                domains: window.OSKARS_ENTRY_HYDRATION_DOMAINS,
+              })
+              .then(() =>
+                window.peopleDirectoryEdgesNeeded?.()
+                  ? window.loadPeopleDirectoryEdges()
+                  : null,
+              ),
         readOnly
           ? Promise.resolve([])
           : window.listSupabaseCollections({ includePosters: true }),
@@ -138,7 +157,14 @@
         customResult.status === "fulfilled" ? customResult.value : [];
       unavailable = customResult.status === "rejected";
       customCount = unavailable || readOnly ? null : custom.length;
-      model = window.buildCollectionsHubModel(custom, readOnly);
+      model = directMode
+        ? window.buildSupabaseCollectionsHubModel(
+            dataResult.value[0],
+            dataResult.value[1],
+            custom,
+            readOnly,
+          )
+        : window.buildCollectionsHubModel(custom, readOnly);
     } catch (error) {
       model = null;
       customCount = null;

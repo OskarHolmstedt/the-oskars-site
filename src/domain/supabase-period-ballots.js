@@ -229,6 +229,39 @@
     assertOwner(ownerId);
     return { watched, rankings };
   };
+
+  /** Reads ballot films' directors and franchise links, which the merge rules' auteur and franchise exceptions compare. @param {string[]} filmIds Candidate and saved nominee ids. @returns {Promise<Map<string, {directors: string[], franchiseIds: string[]}>>} Director names and franchise ids by film id. */
+  window.loadSupabaseBallotFilmLinks = async function (filmIds) {
+    let ids = [...new Set(filmIds.filter(Boolean))];
+    if (!ids.length) return new Map();
+    let { client, ownerId } = await ready();
+    let rows = await window.supabaseWorkspaceContext.selectInChunks(
+      ids,
+      (chunk) =>
+        client
+          .from("films")
+          .select(
+            "id, credits(role, people(name)), film_franchises(franchise_id)",
+          )
+          .eq("credits.role", "director")
+          .in("id", chunk),
+    );
+    assertOwner(ownerId);
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        {
+          directors: (row.credits || [])
+            .filter((credit) => credit.role === "director")
+            .map((credit) => credit.people?.name)
+            .filter(Boolean),
+          franchiseIds: (row.film_franchises || [])
+            .map((membership) => membership.franchise_id)
+            .filter(Boolean),
+        },
+      ]),
+    );
+  };
   async function nominationsFor(client, ids) {
     if (!ids.length) return [];
     return window.supabaseWorkspaceContext.fetchAllSupabaseRows((count) =>

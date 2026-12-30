@@ -636,6 +636,7 @@
       },
       rerender: reload,
     });
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(
       `${collection.id}, ${watched.length} watched, ${queue.length} queue`,
     );

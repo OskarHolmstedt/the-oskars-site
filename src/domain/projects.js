@@ -415,7 +415,10 @@ window.renderSourceProjectAction = function (
 ) {
   let escape = options.escape || window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  let project = window.projectForSource(sourceType, sourceId);
+  let project =
+    options.project !== undefined
+      ? options.project
+      : window.projectForSource(sourceType, sourceId);
   if (!project) {
     // A public-profile visitor or viewer-mode deployment never has a
     // matching project (projects are private, never part of the public
@@ -429,7 +432,10 @@ window.renderSourceProjectAction = function (
   let actionClasses = `source-project-action${options.compact ? " source-project-action--compact" : ""}`;
   let actionLink = `<a class="${escape(options.linkClass || "button-link")}" href="${escape(window.projectPageUrl(project.id))}">${escape(options.viewText || ui("View project"))}</a>`;
   if (options.linkOnlyWhenExisting) return actionLink;
-  let progress = window.projectProgress?.(project);
+  let progress =
+    options.progress !== undefined
+      ? options.progress
+      : window.projectProgress?.(project);
   let status = ["archived", "complete"].includes(project.status)
     ? project.status
     : "active";
@@ -614,12 +620,16 @@ window.resolveProjectFilmRef = function (ref, options = {}) {
     };
   }
   if (ref?.type === "canonical") {
-    let parts = String(ref.id || "").split("::");
-    let listId = parts[0];
-    let rank = Number(parts[1]);
-    let completion = window.canonicalListCompletion?.(listId);
+    // Ids are `<listId>::<rank>::<tmdbId>`, or `<listId>::<rank>` before
+    // tied ranks got their own ids. TMDB ids are unique within a list; rank
+    // alone matches only refs that carry no TMDB id.
+    let [listId, rank, idTmdbId] = String(ref.id || "").split("::");
+    let tmdbId = String(ref.tmdbId || idTmdbId || "");
+    let items = window.canonicalListCompletion?.(listId)?.items || [];
     let item =
-      completion?.items?.find((i) => i.rank === rank) ||
+      (tmdbId
+        ? items.find((i) => String(i.tmdbId) === tmdbId)
+        : items.find((i) => i.rank === Number(rank))) ||
       (ref.title ? ref : null);
     if (!item) return null;
     if (item.watchedFilm) {

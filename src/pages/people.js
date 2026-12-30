@@ -3,8 +3,10 @@
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let container = document.getElementById("peoplePage");
+  let directArchive = null;
   let peopleSortValues = new Set([
     "name",
     "wins",
@@ -137,7 +139,21 @@
     );
   }
 
+  function allPeopleRecords() {
+    return directMode
+      ? directArchive?.people || []
+      : Object.values(window.ensurePeopleIndex?.() || state.peopleById || {});
+  }
+
   function personWatchedFilms(person) {
+    if (directMode) {
+      let byId = new Map();
+      (person.filmIds || []).forEach((filmId) => {
+        let film = directArchive?.filmsById?.[filmId];
+        if (film) byId.set(film.id, film);
+      });
+      return [...byId.values()];
+    }
     if (watchedOtherSource !== state.watchedOther) {
       watchedOtherSource = state.watchedOther;
       watchedOtherById = new Map(
@@ -163,6 +179,7 @@
   }
 
   function personWatchlistFilms(person) {
+    if (directMode) return person.watchlistItems || [];
     return window.personWatchlistItems(person);
   }
 
@@ -315,9 +332,7 @@
   }
 
   function people() {
-    let filtered = Object.values(
-      window.ensurePeopleIndex?.() || state.peopleById || {},
-    ).filter(
+    let filtered = allPeopleRecords().filter(
       (person) =>
         (profession === "all" || person.professions.includes(profession)) &&
         window.searchTextMatches(
@@ -419,9 +434,7 @@
   window.renderPeopleHub = function () {
     disconnectBatchObserver();
     let finishRenderTimer = window.startOskarsPerformance?.("people:render");
-    let allPeople = Object.values(
-      window.ensurePeopleIndex?.() || state.peopleById || {},
-    );
+    let allPeople = allPeopleRecords();
     let filtered = people();
     let pagination = window.paginationState(filtered.length, page, PAGE_SIZE);
     page = pagination.page;
@@ -482,6 +495,7 @@
         : `${listTable}${loadMoreHtml}`
     }`;
     setupBatchObserver();
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(`${filtered.length} people, ${renderedCount} shown`);
   };
 
@@ -555,7 +569,23 @@
   });
 
   window.addEventListener?.("oskars:localechange", window.renderPeopleHub);
-  if (window.peopleDirectoryEdgesNeeded()) {
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading people…"))}</p>`;
+    Promise.all([
+      window.loadSupabaseHydrationDomains([
+        "watched",
+        "rankings",
+        "personalAwards",
+        "people",
+      ]),
+      typeof window.loadSupabasePeopleDirectoryEdges === "function"
+        ? window.loadSupabasePeopleDirectoryEdges()
+        : Promise.resolve([]),
+    ]).then(([source, edges]) => {
+      directArchive = window.buildSupabasePeopleArchive(source, edges);
+      window.renderPeopleHub();
+    });
+  } else if (window.peopleDirectoryEdgesNeeded()) {
     container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading people…"))}</p>`;
     window.loadPeopleDirectoryEdges().then(() => window.renderPeopleHub());
   } else window.renderPeopleHub();

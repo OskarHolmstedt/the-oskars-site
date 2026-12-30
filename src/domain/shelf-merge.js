@@ -424,4 +424,193 @@
     let remainder = list.length % 2 === 1 ? list[list.length - 1] : null;
     return { pairs, remainder };
   };
+
+  /**
+   * Creates an account-scoped ordering store for confirmed year shelves,
+   * disjoint merge blocks, and split operations shared by watched, watchlist,
+   * and rewatchlist ordering modules.
+   * @param {Object} config Store configuration.
+   * @param {string} config.label Human-readable label for account-change errors.
+   * @param {string} config.tierField Group property storing the tier/rating key ('tier'|'rating_key').
+   * @param {string} config.table Supabase order-groups table name.
+   * @param {() => Promise<Object[]>} config.loadGroups Loads persisted order groups for the active account.
+   * @param {(tier: string) => Object[]} config.getTierRows Returns ordered rows for the given tier/rating key.
+   * @param {(row: Object) => boolean} config.hasPosition Returns whether a row carries a persisted position.
+   * @returns {{load: () => Promise<void>, orderYear: (row: Object) => number, shelves: (tier: string) => Object[], blocks: (tier: string) => Object[], splitGroups: (tier: string, blockId?: string) => Promise<void>}}
+   */
+  window.createShelfOrderingStore = function ({
+    label,
+    tierField,
+    table,
+    loadGroups,
+    getTierRows,
+    hasPosition,
+  }) {
+    let savedGroups = [];
+    let ownerId = null;
+
+    function currentGroups() {
+      return ownerId === window.getSupabaseCurrentUser?.()?.id
+        ? savedGroups
+        : [];
+    }
+
+    async function load() {
+      let userId = window.getSupabaseCurrentUser?.()?.id;
+      let data = await loadGroups();
+      if (userId !== window.getSupabaseCurrentUser?.()?.id)
+        throw new Error(`Account changed while loading ${label} ordering.`);
+      ownerId = userId;
+      savedGroups = data || [];
+    }
+
+    function orderYear(row) {
+      return Number.isInteger(row.films?.year) ? row.films.year : 0;
+    }
+
+    function scope(tier, years, tierRows) {
+      let selected = new Set(years);
+      return (tierRows || getTierRows(tier)).filter((row) =>
+        selected.has(orderYear(row)),
+      );
+    }
+
+    function matches(group, tierRows) {
+      let rows = scope(group[tierField], group.years, tierRows);
+      return (
+        rows.length === group.film_ids.length &&
+        rows.every(
+          (row, index) =>
+            hasPosition(row) && row.film_id === group.film_ids[index],
+        )
+      );
+    }
+
+    function shelvesForRows(tier, rows) {
+      let byYear = new Map();
+      for (let row of rows) {
+        let year = orderYear(row);
+        if (!byYear.has(year)) byYear.set(year, []);
+        byYear.get(year).push(row);
+      }
+      let confirmedYears = new Set(
+        currentGroups()
+          .filter((group) => group[tierField] === tier && matches(group, rows))
+          .flatMap((group) => group.years),
+      );
+      return [...byYear.entries()]
+        .sort(([a], [b]) => b - a)
+        .map(([year, items]) => ({
+          year,
+          items,
+          confirmed: items.length === 1 || confirmedYears.has(year),
+        }));
+    }
+
+    function shelves(tier) {
+      return shelvesForRows(tier, getTierRows(tier));
+    }
+
+    function blocks(tier) {
+      let covered = new Set();
+      let result = [];
+      let tierRows = getTierRows(tier);
+      let composites = currentGroups()
+        .filter(
+          (group) =>
+            group[tierField] === tier &&
+            group.kind === "merge" &&
+            matches(group, tierRows),
+        )
+        .sort((a, b) => b.years.length - a.years.length);
+      for (let group of composites) {
+        if (group.years.some((year) => covered.has(year))) continue;
+        group.years.forEach((year) => covered.add(year));
+        result.push({ years: group.years });
+      }
+      for (let shelf of shelvesForRows(tier, tierRows)) {
+        if (shelf.confirmed && !covered.has(shelf.year)) {
+          result.push({ years: [shelf.year] });
+        }
+      }
+      let populatedYears = [...new Set(tierRows.map((r) => orderYear(r)))];
+      let decadePopulatedYears = new Map();
+      for (let y of populatedYears) {
+        if (y <= 0) continue;
+        let dec = window.getDecadeKey
+          ? window.getDecadeKey(y)
+          : `${Math.floor(y / 10) * 10}s`;
+        if (!decadePopulatedYears.has(dec))
+          decadePopulatedYears.set(dec, new Set());
+        decadePopulatedYears.get(dec).add(y);
+      }
+      return result
+        .map(({ years }) => {
+          let blockDecades = new Set(
+            years
+              .filter((y) => y > 0)
+              .map((y) =>
+                window.getDecadeKey
+                  ? window.getDecadeKey(y)
+                  : `${Math.floor(y / 10) * 10}s`,
+              ),
+          );
+          let completeDecades = [];
+          for (let dec of blockDecades) {
+            let allYearsInDecade = decadePopulatedYears.get(dec);
+            if (
+              allYearsInDecade &&
+              allYearsInDecade.size > 0 &&
+              [...allYearsInDecade].every((y) => years.includes(y))
+            ) {
+              completeDecades.push(dec);
+            }
+          }
+          return {
+            id: years.join(","),
+            years,
+            label: window.formatShelfMergeBlockLabel(years, {
+              completeDecades,
+              candidateYears: populatedYears,
+            }),
+            count: scope(tier, years, tierRows).length,
+            isSingle: years.length === 1,
+            decades: [...blockDecades],
+            completeDecades,
+            isDecadeComplete: completeDecades.length > 0,
+          };
+        })
+        .sort(
+          (a, b) =>
+            Math.min(...a.years.filter((year) => year > 0)) -
+            Math.min(...b.years.filter((year) => year > 0)),
+        );
+    }
+
+    async function splitGroups(tier, blockId) {
+      let targets = currentGroups().filter(
+        (group) =>
+          group[tierField] === tier &&
+          group.kind === "merge" &&
+          (!blockId || group.years.join(",") === blockId),
+      );
+      if (!targets.length) return;
+      let ready = await window.ensureSupabaseClient();
+      if (!ready) throw new Error("Supabase not configured.");
+      let isCurrent = window.supabaseWorkspaceContext.beginWorkspaceMutation();
+      let { error } = await ready.client
+        .from(table)
+        .delete()
+        .eq("user_id", ownerId)
+        .in(
+          "id",
+          targets.map((group) => group.id),
+        );
+      if (error) throw error;
+      window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
+      await load();
+    }
+
+    return { load, orderYear, shelves, blocks, splitGroups };
+  };
 })();

@@ -34,7 +34,7 @@
    * Reshapes a raw `read_watchlist_page()` response into the same
    * `{item, index, archiveFilm}` entry shape `periodWatchlistEntries()`
    * already returns, through the existing, unmodified
-   * window.supabaseLegacyHydrationWatchlistItem() so every downstream
+   * window.projectSupabaseWatchlistItem() so every downstream
    * renderer (renderWatchlistCard/Row, watchlistFilmLike, ...) works
    * unchanged. Pure - no network/auth calls, so it's the unit under real
    * test (mirrors buildSupabaseStatsModel's split from
@@ -52,7 +52,7 @@
     let chains = window.buildSupabaseFranchiseChains([]);
     let page = (data.page || [])
       .map((row) =>
-        window.supabaseLegacyHydrationWatchlistItem(row, row.absOrder, chains),
+        window.projectSupabaseWatchlistItem(row, row.absOrder, chains),
       )
       .filter(Boolean)
       .map((item, pageIndex) => ({

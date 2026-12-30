@@ -72,7 +72,7 @@
   window.buildFilmCatalogPageRecords = function (source, pageIds) {
     let pageState = Object.assign(
       window.createEmptyState(),
-      window.buildLegacyStateFromSupabaseHydration(source),
+      window.projectSupabaseArchiveState(source),
     );
     let savedState = window.state;
     window.state = pageState;

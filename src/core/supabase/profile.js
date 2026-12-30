@@ -282,6 +282,7 @@
     ["watchlist", "*", ["position", "id"]],
     ["watchlist_order_groups", "*", ["id"]],
     ["watched_order_groups", "*", ["id"]],
+    ["rewatch_order_groups", "*", ["id"]],
     ["ranking_stashes", "*", ["id"]],
     ["ranking_stash_entries", "*", ["id"]],
     ["tags", "*", ["id"]],

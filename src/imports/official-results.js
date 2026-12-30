@@ -451,83 +451,10 @@ window.proposeOfficialResultsImport = function (raw, options = {}) {
       category,
     );
   } else {
-    let blocks = window.splitBracketSheetBlocks(rows, { sheetStartRow: 1 });
-    if (!blocks.length) {
-      let message = "No official-results period blocks were found.";
-      officialResultsIssue(report, { message });
-      blockError("$officialResults.blocks", message);
-    }
-    blocks.forEach((block, blockIndex) => {
-      let parsed = window.parseOfficialResultsTable(block.raw || "", {
-        rows: block.rows,
-      });
-      let blockPath = `$officialResults.blocks[${blockIndex}]`;
-      if (!parsed || !parsed.year) {
-        report.skipped += 1;
-        let message = "Bracket block could not be parsed.";
-        report.skippedDetails.push({
-          source: report.source,
-          rowNumber: block.rowNumber || "",
-          reason: message,
-          values: [block.label || `Block ${blockIndex + 1}`],
-        });
-        officialResultsIssue(report, { message });
-        blockError(blockPath, message);
-        return;
-      }
-      if (refreshedPeriods[parsed.year]) {
-        let message = `Period ${parsed.year} appears more than once.`;
-        officialResultsIssue(report, { period: parsed.year, message });
-        blockError(`${blockPath}.period`, message);
-        return;
-      }
-      let diagnostics = parsed.diagnostics || {};
-      (diagnostics.unsupportedHeaders || []).forEach((header) => {
-        let message = `Unsupported header: ${header}`;
-        officialResultsIssue(report, { period: parsed.year, message });
-        blockError(`${blockPath}.headers`, message);
-      });
-      (diagnostics.malformedRows || []).forEach((finding) => {
-        officialResultsIssue(report, {
-          period: parsed.year,
-          message: finding.reason,
-        });
-        blockError(`${blockPath}.rows`, finding.reason);
-      });
-      (diagnostics.missingWinners || []).forEach((finding) => {
-        let message = "Category has nominees but no position-1 winner.";
-        officialResultsIssue(report, {
-          period: parsed.year,
-          category: finding.category,
-          message,
-        });
-        blockError(`${blockPath}.winners`, `${finding.category}: ${message}`);
-      });
-      (diagnostics.multipleWinners || []).forEach((finding) => {
-        let message = `Category has multiple position-1 winners: ${finding.titles.join(", ")}.`;
-        officialResultsIssue(report, {
-          period: parsed.year,
-          category: finding.category,
-          message,
-        });
-        blockError(`${blockPath}.winners`, `${finding.category}: ${message}`);
-      });
-      (diagnostics.duplicateNominations || []).forEach((finding) => {
-        let message = "Duplicate nomination.";
-        officialResultsIssue(report, {
-          period: parsed.year,
-          category: finding.category,
-          title: finding.title,
-          message,
-        });
-        blockError(
-          `${blockPath}.nominations`,
-          `${finding.category}: ${message}`,
-        );
-      });
-
-      parsedPeriods.push(parsed);
-    });
+    let message =
+      "Unsupported official-results format. Expected long-form or single-winner rows.";
+    officialResultsIssue(report, { message });
+    blockError("$officialResults.format", message);
   }
 
   candidateState.officialResults ||= {};

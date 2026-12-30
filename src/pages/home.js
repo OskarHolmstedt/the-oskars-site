@@ -138,34 +138,14 @@
     }
 
     let lbConnected = Boolean(profile?.letterboxd_username);
-    let sheetsConnected = Boolean(
-      typeof localStorage !== "undefined"
-        ? localStorage.getItem("oskars-google-sheets-spreadsheet-id")
-        : null,
+    if (lbConnected) return "";
+
+    let eyebrow = ui("Path 2 · Letterboxd");
+    let heading = ui("Sync future watches automatically");
+    let description = ui(
+      "Connect your Letterboxd username to save new diary entries via RSS. Review remaining work in Build your Oskars.",
     );
-
-    let eyebrow;
-    let heading;
-    let description;
-    let actions;
-
-    if (!lbConnected) {
-      eyebrow = ui("Path 2 · Letterboxd");
-      heading = ui("Sync future watches automatically");
-      description = ui(
-        "Connect your Letterboxd username to save new diary entries via RSS. Review remaining work in Build your Oskars.",
-      );
-      actions = `<a class="button-link" href="data.html#dataSourceCardLetterboxd">${homeEscape(ui("Connect Letterboxd"))}</a><a class="button-link button-secondary" href="data.html#letterboxdImport">${homeEscape(ui("Import ZIP"))}</a>`;
-    } else if (!sheetsConnected) {
-      eyebrow = ui("Path 4 · Google Sheets");
-      heading = ui("Track your archive in Google Sheets");
-      description = ui(
-        "Connect a Google Sheet to edit your films in a spreadsheet and sync changes back anytime.",
-      );
-      actions = `<a class="button-link" href="data.html#spreadsheetTemplates">${homeEscape(ui("Connect Google Sheet"))}</a>`;
-    } else {
-      return "";
-    }
+    let actions = `<a class="button-link" href="data.html#dataSourceCardLetterboxd">${homeEscape(ui("Connect Letterboxd"))}</a><a class="button-link button-secondary" href="data.html#letterboxdImport">${homeEscape(ui("Import ZIP"))}</a>`;
 
     return `<aside class="home-late-join-nudge" id="homeLateJoinNudge" aria-label="${homeEscape(ui("Connected source suggestion"))}">
       <div class="home-late-join-nudge-body">
@@ -256,23 +236,6 @@
             <p>
               ${homeEscape(ui("Go to Your Ratings on IMDb, click the three dots (···) menu and select Export. You can do the same for Your Watchlist."))}<br />
               <a href="https://www.imdb.com/list/ratings/" target="_blank" rel="noopener noreferrer">${homeEscape(ui("Open IMDb ratings export ↗"))}</a>
-            </p>
-          </details>
-        </div>
-      </article>
-      <article class="home-daily-card home-daily-card--text home-onboarding-card">
-        <div class="home-daily-card-body">
-          <span class="eyebrow">${homeEscape(ui("Path 4 · Google Sheets"))}</span>
-          <h2>${homeEscape(ui("Google Sheets"))}</h2>
-          <p>${homeEscape(ui("Create a formatted workbook in your Google Drive or connect an existing sheet, then sync changes in either direction."))}</p>
-          <div class="home-daily-actions">
-            <a class="button-link" href="data.html#spreadsheetTemplates">${homeEscape(ui("Connect Google Sheets"))}</a>
-          </div>
-          <details class="home-onboarding-how-to">
-            <summary>${homeEscape(ui("How does Google Sheets sync work?"))}</summary>
-            <p>
-              ${homeEscape(ui("Your sheet keeps Watched, Watchlist, and Awards tabs. Edit it in Google Sheets, then sync changes into your archive or push your archive back anytime."))}<br />
-              <a href="data.html#spreadsheetTemplates">${homeEscape(ui("Open Google Sheets import ↗"))}</a>
             </p>
           </details>
         </div>

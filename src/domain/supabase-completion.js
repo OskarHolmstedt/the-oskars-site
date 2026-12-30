@@ -9,7 +9,7 @@
 window.buildSupabaseCompletionWatchedState = function (source) {
   if (source?.version !== 2)
     throw new Error("Unsupported Completion projection.");
-  let shaped = window.buildLegacyStateFromSupabaseHydration(source);
+  let shaped = window.projectSupabaseArchiveState(source);
   let store = { years: shaped.years, filmsById: {} };
   for (let [year, period] of Object.entries(shaped.years)) {
     for (let film of period.films || []) {

@@ -146,7 +146,7 @@ function categoryCountList(counts, limit = 4) {
 
 function topRepresentedFilms(filmIds, limit = 3) {
   return (filmIds || [])
-    .map((id) => state.filmsById?.[id])
+    .map((id) => window.compareFilmById(id))
     .filter(Boolean)
     .sort(
       (left, right) =>
@@ -800,14 +800,14 @@ function targetPairLabel(left, right) {
 }
 
 function overlapFilms(ids) {
-  return ids.map((id) => state.filmsById?.[id]).filter(Boolean);
+  return ids.map((id) => window.compareFilmById(id)).filter(Boolean);
 }
 
 function overlapWatchlistItems(ids) {
   let wanted = new Set(ids);
-  return (state.watchlist || []).filter((item) =>
-    wanted.has(item.id || window.watchlistItemId?.(item)),
-  );
+  return window
+    .compareSourceWatchlist()
+    .filter((item) => wanted.has(item.id || window.watchlistItemId?.(item)));
 }
 
 function relationshipItemCell(filmIds, watchlistIds) {

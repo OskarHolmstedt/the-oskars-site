@@ -28,7 +28,7 @@ window.formatFilmTags = function (value) {
   return window.parseFilmTags(value).join(", ");
 };
 
-function buildFilmTagIndex() {
+function buildFilmTagIndexMap(films, watchlist) {
   let index = new Map();
   function add(tag, film, source) {
     let key = tag.toLocaleLowerCase();
@@ -36,12 +36,12 @@ function buildFilmTagIndex() {
     entry[source].push(film);
     index.set(key, entry);
   }
-  Object.values(window.state.filmsById || {}).forEach((film) => {
+  (films || []).forEach((film) => {
     window.parseFilmTags(film.tags).forEach((tag) => {
       add(tag, film, "films");
     });
   });
-  (window.state.watchlist || []).forEach((item) => {
+  (watchlist || []).forEach((item) => {
     window
       .parseFilmTags(item.tags)
       .forEach((tag) => add(tag, item, "watchlist"));
@@ -51,6 +51,20 @@ function buildFilmTagIndex() {
   });
   return index;
 }
+
+function buildFilmTagIndex() {
+  return buildFilmTagIndexMap(
+    Object.values(window.state.filmsById || {}),
+    window.state.watchlist || [],
+  );
+}
+
+/** Builds a sorted tag index directly from film and watchlist arrays without reading window.state. @param {FilmRecord[]} films Watched films. @param {Object[]} [watchlist] Watchlist items. @returns {TagRecord[]} Sorted tag records. */
+window.buildFilmTagIndexFromFilms = function (films, watchlist = []) {
+  return [...buildFilmTagIndexMap(films, watchlist).values()].sort(
+    (left, right) => left.name.localeCompare(right.name),
+  );
+};
 
 function filmTagLookup() {
   let version = Number(window.state.aggregateVersion) || 0;
@@ -83,8 +97,10 @@ window.getFilmTagIndex = function () {
  * @param {Array<{filmId: string, source: 'watched'|'watchlist', tags: CatalogTagRecord[]}>} memberships Rows from loadSupabaseOwnCatalogTagMemberships().
  * @returns {Array<{id: string, name: string, kind: string, films: FilmRecord[], watchlistCount: number, ratingStatistics: RatingStatistics}>} Tags sorted by name.
  */
-window.buildCatalogTagIndex = function (memberships) {
-  let filmsById = window.state.filmsById || {};
+window.buildCatalogTagIndex = function (
+  memberships,
+  filmsById = window.state?.filmsById || {},
+) {
   let byId = new Map();
   memberships.forEach((row) => {
     row.tags.forEach((tag) => {

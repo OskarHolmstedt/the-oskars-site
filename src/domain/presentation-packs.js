@@ -5,7 +5,28 @@
  * without a second, unrelated presentation system.
  */
 
-function resolveProjectPackScope(id) {
+function resolveProjectPackScope(id, directArchive) {
+  if (directArchive) {
+    let project = (directArchive.ownProjects || []).find(
+      (item) => item?.id === id,
+    );
+    if (!project) return null;
+    let films = [];
+    let watchlist = [];
+    for (let item of project.project_items || []) {
+      if (directArchive.filmsById?.[item.film_id]) {
+        films.push(directArchive.filmsById[item.film_id]);
+      } else if (directArchive.watchlistByFilmId?.has(item.film_id)) {
+        watchlist.push(directArchive.watchlistByFilmId.get(item.film_id));
+      }
+    }
+    return {
+      name: project.name,
+      pageUrl: window.projectPageUrl(project.id),
+      films,
+      watchlist,
+    };
+  }
   let project = window.findProjectById?.(id);
   if (!project) return null;
   let progress = window.projectProgress?.(project) || {};
@@ -21,7 +42,19 @@ function resolveProjectPackScope(id) {
   };
 }
 
-function resolveFranchisePackScope(id) {
+function resolveFranchisePackScope(id, directArchive) {
+  if (directArchive) {
+    let entry = (directArchive.franchiseArchive?.franchises || []).find(
+      (item) => item.franchise?.id === id,
+    );
+    if (!entry) return null;
+    return {
+      name: entry.franchise.name,
+      pageUrl: window.franchisePageUrl(entry.franchise.id),
+      films: entry.films || [],
+      watchlist: entry.watchlist || [],
+    };
+  }
   let franchiseIndex =
     window.ensureFranchiseIndex?.() || window.state.franchisesById || {};
   let franchise = franchiseIndex[id];
@@ -46,7 +79,26 @@ function resolveFranchisePackScope(id) {
   };
 }
 
-function resolvePersonPackScope(id) {
+function resolvePersonPackScope(id, directArchive) {
+  if (directArchive) {
+    let person =
+      directArchive.peopleById?.[id] ||
+      (directArchive.people || []).find(
+        (entry) =>
+          window.normalizePersonName?.(entry.name) ===
+          window.normalizePersonName?.(id),
+      );
+    if (!person) return null;
+    let films = (person.filmIds || [])
+      .map((filmId) => directArchive.filmsById?.[filmId])
+      .filter(Boolean);
+    return {
+      name: person.name,
+      pageUrl: window.personPageUrl(person.id),
+      films,
+      watchlist: [],
+    };
+  }
   let people = window.ensurePeopleIndex?.() || window.state.peopleById || {};
   let person = people[id];
   if (!person) return null;
@@ -68,7 +120,27 @@ function resolvePersonPackScope(id) {
   };
 }
 
-function resolveTagPackScope(id) {
+function resolveTagPackScope(id, directArchive) {
+  if (directArchive) {
+    let tags =
+      window.buildFilmTagIndexFromFilms?.(
+        directArchive.films || [],
+        directArchive.watchlist || [],
+      ) || [];
+    let normalized = String(id || "")
+      .trim()
+      .toLowerCase();
+    let record = tags.find(
+      (entry) => String(entry.name || "").toLowerCase() === normalized,
+    );
+    if (!record) return null;
+    return {
+      name: record.name,
+      pageUrl: window.tagPageUrl(record.name),
+      films: record.films || [],
+      watchlist: record.watchlist || [],
+    };
+  }
   let record = window.tagRecord?.(id);
   if (!record) return null;
   return {
@@ -79,10 +151,13 @@ function resolveTagPackScope(id) {
   };
 }
 
-function resolveCategoryPackScope(id) {
+function resolveCategoryPackScope(id, directArchive) {
   let categories = window.getOrderedCategories?.() || [];
   if (!categories.includes(id)) return null;
-  let films = Object.values(window.state.filmsById || {}).filter((film) =>
+  let allFilms = directArchive
+    ? directArchive.films || []
+    : Object.values(window.state.filmsById || {});
+  let films = allFilms.filter((film) =>
     (film.awards || []).some((award) => award.category === id),
   );
   return {
@@ -105,16 +180,17 @@ function periodFilmMatches(film, type, key) {
   return false;
 }
 
-function resolvePeriodPackScope(id) {
+function resolvePeriodPackScope(id, directArchive) {
   let [type, key] = String(id || "").split(":");
   let validShape =
     (type === "year" && /^\d{4}$/.test(key)) ||
     ((type === "decade" || type === "century") && /^\d{4}s$/.test(key)) ||
     (type === "alltime" && key === "alltime");
   if (!validShape) return null;
-  let films = Object.values(window.state.filmsById || {}).filter((film) =>
-    periodFilmMatches(film, type, key),
-  );
+  let allFilms = directArchive
+    ? directArchive.films || []
+    : Object.values(window.state.filmsById || {});
+  let films = allFilms.filter((film) => periodFilmMatches(film, type, key));
   return {
     periodType: type,
     periodKey: key,
@@ -127,13 +203,16 @@ function resolvePeriodPackScope(id) {
 
 /**
  * Returns the calendar years with any watched-date film, most recent first.
+ * @param {Object} [directArchive] Optional direct-read archive.
  * @returns {string[]} Four-digit years.
  */
-window.watchedRecapYears = function () {
+window.watchedRecapYears = function (directArchive) {
   let years = new Set();
-  let allFilms = Object.values(window.state.filmsById || {}).concat(
-    window.state.watchedOther || [],
-  );
+  let allFilms = directArchive
+    ? directArchive.films || []
+    : Object.values(window.state.filmsById || {}).concat(
+        window.state.watchedOther || [],
+      );
   allFilms.forEach((film) => {
     let date = window.parseWatchedDate?.(film.dateWatched);
     if (date) years.add(date.slice(0, 4));
@@ -141,11 +220,13 @@ window.watchedRecapYears = function () {
   return [...years].sort((left, right) => Number(right) - Number(left));
 };
 
-function resolveYearRecapPackScope(id) {
+function resolveYearRecapPackScope(id, directArchive) {
   if (!/^\d{4}$/.test(String(id || ""))) return null;
-  let allFilms = Object.values(window.state.filmsById || {}).concat(
-    window.state.watchedOther || [],
-  );
+  let allFilms = directArchive
+    ? directArchive.films || []
+    : Object.values(window.state.filmsById || {}).concat(
+        window.state.watchedOther || [],
+      );
   let films = allFilms.filter((film) => {
     let date = window.parseWatchedDate?.(film.dateWatched);
     return date && date.slice(0, 4) === id;
@@ -168,9 +249,10 @@ function resolveYearRecapPackScope(id) {
  * "nothing watched yet" is informative content, not a broken reference.
  * @param {'project'|'franchise'|'person'|'tag'|'category'|'period'|'year-recap'} type Scope type.
  * @param {string} id Scope-specific identifier.
+ * @param {Object} [directArchive] Optional direct-read archive.
  * @returns {{valid:false}|{valid:true,name?:string,films:FilmRecord[],watchlist:WatchlistItem[],pageUrl?:string,targetYear:(string|null),periodType?:string,periodKey?:string,recapYear?:string,isYearRecap:boolean}} Resolved scope, or `{valid:false}`.
  */
-window.resolvePresentationPackScope = function (type, id) {
+window.resolvePresentationPackScope = function (type, id, directArchive) {
   let resolver = {
     project: resolveProjectPackScope,
     franchise: resolveFranchisePackScope,
@@ -180,7 +262,7 @@ window.resolvePresentationPackScope = function (type, id) {
     period: resolvePeriodPackScope,
     "year-recap": resolveYearRecapPackScope,
   }[type];
-  let resolved = id ? resolver?.(id) : null;
+  let resolved = id ? resolver?.(id, directArchive) : null;
   if (!resolved) return { valid: false };
   return Object.assign(
     { valid: true, targetYear: null, isYearRecap: false },

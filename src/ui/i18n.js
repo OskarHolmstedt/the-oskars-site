@@ -117,8 +117,9 @@
       sv: "Nominera dina favoriter och välj vinnarna.",
     },
     "Choose a period": { sv: "Välj en period" },
-    "Choose ceremony": { sv: "Välj ceremoni" },
-    "Open ceremony": { sv: "Öppna ceremoni" },
+    "Not started": { sv: "Inte påbörjad" },
+    "{count} nomination": { sv: "{count} nominering" },
+    "{count} nominations": { sv: "{count} nomineringar" },
     "Decade, century, and all-time ceremonies build on nominees from their smaller periods.":
       {
         sv: "Ceremonier för årtionden, århundraden och alla tider bygger på nomineringar från de mindre perioderna.",
@@ -201,37 +202,7 @@
     Anthology: { sv: "Antologi" },
     Stage: { sv: "Scen" },
     Concert: { sv: "Konsert" },
-    "Keep your archive in a Google Sheet. Create a formatted workbook on your Google Drive or connect an existing sheet, then sync changes in and push your archive back.":
-      {
-        sv: "Behåll ditt arkiv i ett Google-ark. Skapa en formaterad arbetsbok på din Google Drive eller anslut ett befintligt ark och synka sedan in ändringar och skicka tillbaka arkivet.",
-      },
-    "Google Drive integration": { sv: "Google Drive-integration" },
-    "Instantiate a formatted workbook in your Google Drive with Watched, Watchlist, and Awards tabs.":
-      {
-        sv: "Skapa en formaterad arbetsbok på din Google Drive med flikarna Watched, Watchlist och Awards.",
-      },
-    "Create on Google Drive": { sv: "Skapa på Google Drive" },
-    "Populate with current archive": { sv: "Fyll med nuvarande arkiv" },
-    "Sync reads the Watched tab, plus the Watchlist and Awards tabs when present. Tab names must match exactly.":
-      {
-        sv: "Synk läser fliken Watched samt flikarna Watchlist och Awards om de finns. Fliknamnen måste stämma exakt.",
-      },
     Connect: { sv: "Anslut" },
-    "Open in Google Sheets ↗": { sv: "Öppna i Google Sheets ↗" },
-    "Review and push watched films, watchlist items, and Awards back to your connected workbook.":
-      {
-        sv: "Granska och skicka tillbaka sedda filmer, bevakningslistan och utmärkelser till din anslutna arbetsbok.",
-      },
-    "Which columns does each tab need?": {
-      sv: "Vilka kolumner behöver varje flik?",
-    },
-    "A workbook made with Create on Google Drive already has these headers. Match them when connecting a sheet you set up yourself.":
-      {
-        sv: "En arbetsbok skapad med Skapa på Google Drive har redan dessa rubriker. Använd samma rubriker när du ansluter ett ark som du har skapat själv.",
-      },
-    "Watched Columns": { sv: "Kolumner i Watched" },
-    "Watchlist Columns": { sv: "Kolumner i Watchlist" },
-    "Awards Columns": { sv: "Kolumner i Awards" },
     "Start with": { sv: "Börja med" },
     "Individual films": { sv: "Enskilda filmer" },
     "Find a person": { sv: "Hitta en person" },
@@ -246,35 +217,6 @@
       },
     "Review the films below before creating your project.": {
       sv: "Granska filmerna nedan innan du skapar ditt projekt.",
-    },
-    "Google Sheet link": { sv: "Länk till Google-ark" },
-    "Paste your Google Sheets link": {
-      sv: "Klistra in länken till ditt Google-ark",
-    },
-    "Read Google Sheet": { sv: "Läs Google-ark" },
-    "Review export": { sv: "Granska export" },
-    "Confirm export": { sv: "Bekräfta export" },
-    "Google Sheets progress": { sv: "Förlopp för Google-ark" },
-    "Reading Google Sheet…": { sv: "Läser Google-ark…" },
-    "Writing to Google Sheet…": { sv: "Skriver till Google-ark…" },
-    "Saving to your archive…": { sv: "Sparar i ditt arkiv…" },
-    "Updated films": { sv: "Uppdaterade filmer" },
-    "Award nominations": { sv: "Prisnomineringar" },
-    "{count} rows could not be read.": {
-      sv: "{count} rader kunde inte läsas.",
-    },
-    "{count} award nominations could not be imported.": {
-      sv: "{count} prisnomineringar kunde inte importeras.",
-    },
-    "Nothing ready to import": { sv: "Inget redo att importera" },
-    "Review what was found, then confirm to save it to your archive.": {
-      sv: "Granska innehållet och bekräfta sedan för att spara i ditt arkiv.",
-    },
-    "Your archive already matches this sheet.": {
-      sv: "Ditt arkiv stämmer redan överens med arket.",
-    },
-    "Check the issues below and read the sheet again before importing.": {
-      sv: "Kontrollera problemen nedan och läs arket igen innan du importerar.",
     },
     "An unexpected error occurred.": { sv: "Ett oväntat fel inträffade." },
     "This page encountered a problem. Reload it or return home.": {
@@ -367,6 +309,13 @@
     },
     "You have watched every film on {listName}.": {
       sv: "Du har sett varje film på {listName}.",
+    },
+    "{count} selected films": { sv: "{count} utvalda filmer" },
+    "Watch the {count} selected films of {listName}.": {
+      sv: "Se de {count} utvalda filmerna på {listName}.",
+    },
+    "You have seen the {count} selected films of {listName}.": {
+      sv: "Du har sett de {count} utvalda filmerna på {listName}.",
     },
     "Work down {listName} from the top: the top {essentialist}, the top {completionist}, then all {count} films.":
       {
@@ -688,9 +637,6 @@
     },
     "Could not load statistics.": { sv: "Kunde inte ladda statistiken." },
     "Try again": { sv: "Försök igen" },
-    "Use the existing statistics view": {
-      sv: "Använd den befintliga statistikvyn",
-    },
     "No comparison records for this filter.": {
       sv: "Inga jämförelseposter för detta filter.",
     },
@@ -832,88 +778,6 @@
         sv: "Importera dina IMDb ratings- och watchlist-CSV:er. Betyg 1–10 konverteras direkt till vår 0,5–5,0★-skala.",
       },
     "Import IMDb": { sv: "Importera IMDb" },
-    "Path 4 · Google Sheets": { sv: "Spår 4 · Google Sheets" },
-    "Google Sheets": { sv: "Google Sheets" },
-    "Create a formatted workbook in your Google Drive or connect an existing sheet, then sync changes in either direction.":
-      {
-        sv: "Skapa en formaterad arbetsbok på din Google Drive eller anslut ett befintligt kalkylark och synka sedan ändringar åt båda hållen.",
-      },
-    "Connect Google Sheets": { sv: "Koppla Google Sheets" },
-    "Connected spreadsheet ID saved.": {
-      sv: "Kopplat kalkylarks-ID sparat.",
-    },
-    "Creating spreadsheet on Google Drive…": {
-      sv: "Skapar kalkylark på Google Drive…",
-    },
-    "Created spreadsheet:": { sv: "Skapade kalkylark:" },
-    "Please connect a spreadsheet first.": {
-      sv: "Vänligen koppla ett kalkylark först.",
-    },
-    "Spreadsheet must contain a 'Watched' sheet.": {
-      sv: "Kalkylarket måste innehålla ett blad med namnet 'Watched'.",
-    },
-    "Connecting to Google Sheets…": {
-      sv: "Ansluter till Google Sheets…",
-    },
-    "Spreadsheet sync saved to your account.": {
-      sv: "Kalkylarkssynk sparades på ditt konto.",
-    },
-    "Review push: {films} watched films, {watchlist} watchlist items, {awards} award placements, {removed} award placements removed.":
-      {
-        sv: "Granska överföring: {films} sedda filmer, {watchlist} filmer i bevakningslistan, {awards} prisplaceringar, {removed} borttagna prisplaceringar.",
-      },
-    "Watched and Watchlist values will be replaced, including extra columns. Awards changes are listed below; other Awards cells and formatting are preserved. Sync any Sheet edits you want to keep before pushing.":
-      {
-        sv: "Värden i Watched och Watchlist ersätts, även extra kolumner. Ändringar i Awards visas nedan; övriga celler och formatering i Awards bevaras. Synka först ändringar i arket som du vill behålla.",
-      },
-    "Archive pushed to Google Sheets ({films} films, {watchlist} watchlist items, {awards} award placements).":
-      {
-        sv: "Arkivet skickades till Google Sheets ({films} filmer, {watchlist} filmer i bevakningslistan, {awards} prisplaceringar).",
-      },
-    "Clicking this will open a Google sign-in prompt.": {
-      sv: "Om du klickar här öppnas en Google-inloggning.",
-    },
-    "Your sheet is connected. Edit films in Google Sheets, then sync back anytime.":
-      {
-        sv: "Ditt kalkylark är anslutet. Redigera filmer i Google Sheets och synka sedan tillbaka när som helst.",
-      },
-    "Edit in Google Sheets": { sv: "Redigera i Google Sheets" },
-    "Log films, ratings, and watchlist additions in your sheet.": {
-      sv: "Logga filmer, betyg och bevakningslistor i ditt kalkylark.",
-    },
-    "Sync to archive": { sv: "Synka till arkiv" },
-    "Fetch updates and review additions before saving.": {
-      sv: "Hämta uppdateringar och granska tillägg innan du sparar.",
-    },
-    "Push archive back": { sv: "Skicka tillbaka till arket" },
-    "Google authorization expired or invalid. Please reconnect your Google account and try again.":
-      {
-        sv: "Google-auktoriseringen har gått ut eller är ogiltig. Återanslut ditt Google-konto och försök igen.",
-      },
-    "Google Drive or Sheets quota exceeded (403). Please free up space or wait before trying again.":
-      {
-        sv: "Kvot för Google Drive eller Sheets har överskridits (403). Frigör utrymme eller vänta innan du försöker igen.",
-      },
-    "Access denied (403). Make sure your Google account has permission to access or edit this spreadsheet.":
-      {
-        sv: "Åtkomst nekad (403). Kontrollera att ditt Google-konto har behörighet att visa eller redigera detta kalkylark.",
-      },
-    "Spreadsheet not found (404). Please verify that the spreadsheet ID or URL is correct and shared with your account.":
-      {
-        sv: "Kalkylarket hittades inte (404). Kontrollera att kalkylarks-ID eller webbadress är korrekt och delad med ditt konto.",
-      },
-    "Google Sheets API rate limit exceeded. Please wait a moment before trying again.":
-      {
-        sv: "Google Sheets API-hastighetsgräns överskriden. Vänta en stund innan du försöker igen.",
-      },
-    "Google sign-in popup was blocked by your browser. Please allow popups for this site and try again.":
-      {
-        sv: "Google-inloggningsfönstret blockerades av din webbläsare. Tillåt popup-fönster för den här webbplatsen och försök igen.",
-      },
-    "Google sign-in or request timed out. Please check your network connection and try again.":
-      {
-        sv: "Google-inloggningen eller förfrågan tog för lång tid. Kontrollera din nätverksanslutning och försök igen.",
-      },
     "Letterboxd sync": { sv: "Letterboxd-synk" },
     "Sync now": { sv: "Synka nu" },
     "Connecting Letterboxd RSS sync…": {
@@ -1027,6 +891,9 @@
     "Rate unrated films": {
       sv: "Betygsätt obetygsatta filmer",
     },
+    "Rate…": {
+      sv: "Betygsätt…",
+    },
     Unrated: {
       sv: "Utan betyg",
     },
@@ -1055,10 +922,6 @@
     "Could not fetch Letterboxd feed (check username or profile privacy).": {
       sv: "Kunde inte hämta Letterboxd-flödet (kontrollera användarnamn eller profilens sekretess).",
     },
-    "Saving to your account… this can take a while for a large import. Don't close this tab.":
-      {
-        sv: "Sparar till ditt konto… det kan ta ett tag för en stor import. Stäng inte den här fliken.",
-      },
     "Reading and parsing your export…": {
       sv: "Läser och tolkar din export…",
     },
@@ -1176,6 +1039,49 @@
     "Each deck is drawn from the strongest ranked films in that decade.": {
       sv: "Varje kortlek hämtas från årtiondets högst rankade filmer.",
     },
+    "Owner check": { sv: "Ägarkontroll" },
+    "Award merges": { sv: "Sammanslagna prisklasser" },
+    "Checks that no lower-ranked nominee from a year, decade or century reached the wider bracket ahead of a higher-ranked one, and notes auteur and franchise exceptions and duplicate placements forced by a small pool of candidates.":
+      {
+        sv: "Kontrollerar att ingen lägre rankad nominerad från ett år, ett årtionde eller ett århundrade har gått vidare till den bredare prisklassen före en högre rankad, och noterar auteur- och franchiseundantag samt dubbla placeringar som ett litet kandidatunderlag tvingat fram.",
+      },
+    "Check award merges": { sv: "Kontrollera sammanslagningarna" },
+    "Checking award merges…": { sv: "Kontrollerar sammanslagningarna…" },
+    "Ordering conflicts: {conflicts} · ranking notes: {ranking} · auteur exceptions: {auteur} · franchise exceptions: {franchise} · limited-pool notes: {pool}":
+      {
+        sv: "Ordningskonflikter: {conflicts} · rangordningsanteckningar: {ranking} · auteurundantag: {auteur} · franchiseundantag: {franchise} · anteckningar om litet underlag: {pool}",
+      },
+    "No conflicts or exceptions found.": {
+      sv: "Inga konflikter eller undantag hittades.",
+    },
+    "Ordering conflict": { sv: "Ordningskonflikt" },
+    "Changed order": { sv: "Ändrad ordning" },
+    "Duplicate placement": { sv: "Dubbel placering" },
+    "Ranking order": { sv: "Rangordning" },
+    "Ranked ahead": { sv: "Högre rangordnad" },
+    "Unranked nominee": { sv: "Orangordnad nominerad" },
+    "Auteur exception": { sv: "Auteurundantag" },
+    "Franchise exception": { sv: "Franchiseundantag" },
+    "Limited pool": { sv: "Litet underlag" },
+    "Year → Decade": { sv: "År → årtionde" },
+    "Decade → Century": { sv: "Årtionde → århundrade" },
+    "Century → All-time": { sv: "Århundrade → genom tiderna" },
+    "Ranking guide": { sv: "Rangordningsguide" },
+    "{title} (#{placement} in {scope}) isn't nominated (director already represented), while lower-placed {included} made it.":
+      {
+        sv: "{title} (#{placement} i {scope}) är inte nominerad (regissören är redan representerad), medan lägre placerade {included} kom med.",
+      },
+    "{title} (#{placement} in {scope}) isn't nominated (franchise already represented), while lower-placed {included} made it.":
+      {
+        sv: "{title} (#{placement} i {scope}) är inte nominerad (franchisen är redan representerad), medan lägre placerade {included} kom med.",
+      },
+    "{person} is nominated twice (#{first} {firstTitle} and #{second} {secondTitle}), with only {poolSize} eligible candidate(s) across source periods.":
+      {
+        sv: "{person} är nominerad två gånger (#{first} {firstTitle} och #{second} {secondTitle}), med bara {poolSize} valbara kandidater från källperioderna.",
+      },
+    Merge: { sv: "Sammanslagning" },
+    From: { sv: "Från" },
+    Into: { sv: "Till" },
     "Loading collection awards…": { sv: "Laddar samlingspriser…" },
     "Could not load collection awards.": {
       sv: "Kunde inte ladda samlingspriser.",
@@ -1220,8 +1126,15 @@
     "Films from this period saved to your watchlist.": {
       sv: "Filmer från denna period sparade i din watchlist.",
     },
-    "Official awards and nominations for films from this year.": {
-      sv: "Officiella priser och nomineringar för filmer från detta år.",
+    "This year": { sv: "Detta år" },
+    "Different year": { sv: "Annat år" },
+    "Release year unknown": { sv: "Okänt premiärår" },
+    "Award year: {year}": { sv: "Prisår: {year}" },
+    "This ceremony is shown in each year it covers.": {
+      sv: "Denna prisutdelning visas för varje år den omfattar.",
+    },
+    "Official ceremonies covering this year. Film release years may differ.": {
+      sv: "Officiella prisutdelningar som omfattar detta år. Filmernas premiärår kan skilja sig.",
     },
     "Films with this person that are not yet watched or on your watchlist.": {
       sv: "Filmer med denna person som du inte har sett eller lagt i din watchlist.",
@@ -1322,7 +1235,6 @@
       {
         sv: "Välj bland mindre ceremonier. Tidigare placeringar visas som referens; den nya ordningen är oberoende.",
       },
-    "Film #{rank}": { sv: "Film #{rank}" },
     "Your film rank in {period}": { sv: "Din filmplacering i {period}" },
     "Ratings and film ranks could not be loaded. Reload to try again.": {
       sv: "Betyg och filmplaceringar kunde inte laddas. Ladda om för att försöka igen.",
@@ -1339,9 +1251,12 @@
     "Not in the current source pool": {
       sv: "Finns inte i den aktuella kandidatpoolen",
     },
+    "Already nominated": { sv: "Redan nominerad" },
+    "Show {count} already nominated": { sv: "Visa {count} redan nominerade" },
     "No more source nominations in this category.": {
       sv: "Inga fler nomineringar från mindre ceremonier i den här kategorin.",
     },
+    "No nominees": { sv: "Inga nominerade" },
     "All picked or hidden": { sv: "Alla valda eller dolda" },
     "No award for this period": { sv: "Inget pris för den här perioden" },
     "Your {period} ceremony is ready": {
@@ -1550,9 +1465,6 @@
     "No placement changes.": { sv: "Inga placeringsändringar." },
     "Nomination data changed. Preview the operation again.": {
       sv: "Nomineringsdata har ändrats. Förhandsgranska åtgärden igen.",
-    },
-    "A safe undo snapshot could not be recorded for this operation.": {
-      sv: "En säker ångra-ögonblicksbild kunde inte sparas för den här åtgärden.",
     },
     "Not placed": { sv: "Inte placerad" },
     "Placement plan is not applicable.": {
@@ -2290,6 +2202,8 @@
     Period: { sv: "Period" },
     "Period profile": { sv: "Periodprofil" },
     Position: { sv: "Position" },
+    Paginate: { sv: "Sidbryt" },
+    "Show all ({count})": { sv: "Visa alla ({count})" },
     "Period film display": { sv: "Periodfilmvisning" },
     "Period note": { sv: "Periodanteckning" },
     "Period not found": { sv: "Perioden hittades inte" },
@@ -2930,7 +2844,6 @@
     Copied: { sv: "Kopierad" },
     "Copy failed": { sv: "Kopiering misslyckades" },
     "Could not load data tools": { sv: "Kunde inte ladda dataverktyg" },
-    "Import from Google Sheets": { sv: "Importera från Google Sheets" },
     // Year ranking and annual awards
     "Year not found": { sv: "Året hittades inte" },
     "Rate {year}": { sv: "Betygsätt {year}" },
@@ -2945,9 +2858,52 @@
     "{year} isn't fully built yet.": {
       sv: "{year} är inte helt byggt än.",
     },
-    Bracket: { sv: "Bracket" },
     Fill: { sv: "Fyll i" },
     "Finish category": { sv: "Avsluta kategorin" },
+    "Checking…": { sv: "Kontrollerar…" },
+    "Before you finish": { sv: "Innan du avslutar" },
+    "These are guides, not rules: you can finish anyway.": {
+      sv: "Det här är riktlinjer, inte regler: du kan avsluta ändå.",
+    },
+    "Finish anyway": { sv: "Avsluta ändå" },
+    "Keep editing": { sv: "Fortsätt redigera" },
+    "Couldn't check this category: {error}": {
+      sv: "Kategorin kunde inte kontrolleras: {error}",
+    },
+    "{title} is placed #{placement}, but your ranking would put it #{expected} (ranked #{rank} in {period}).":
+      {
+        sv: "{title} ligger på #{placement}, men din rangordning skulle placera den på #{expected} (rangordnad #{rank} i {period}).",
+      },
+    "{title} isn't nominated but is ranked #{rank} in {period}, ahead of nominee {lowest} (ranked #{lowestRank}).":
+      {
+        sv: "{title} är inte nominerad men är rangordnad #{rank} i {period}, före den nominerade {lowest} (rangordnad #{lowestRank}).",
+      },
+    "{count} more films are ranked ahead of {lowest}.": {
+      sv: "{count} filmer till är rangordnade före {lowest}.",
+    },
+    "Not ranked in {period}, so not compared with the ranking: {titles}.": {
+      sv: "Inte rangordnade i {period} och därför inte jämförda med rangordningen: {titles}.",
+    },
+    "{title} (#{placement} in {scope}) isn't nominated, while lower-placed {included} made it.":
+      {
+        sv: "{title} (#{placement} i {scope}) är inte nominerad, medan lägre placerade {included} kom med.",
+      },
+    "{title} (#{placement} in {scope}) is placed above {above}, unlike in {scope}.":
+      {
+        sv: "{title} (#{placement} i {scope}) ligger före {above}, till skillnad från i {scope}.",
+      },
+    "{title} (#{placement} in {scope}) is placed below {below}, unlike in {scope}.":
+      {
+        sv: "{title} (#{placement} i {scope}) ligger efter {below}, till skillnad från i {scope}.",
+      },
+    "{title} (#{placement} in {scope}) is placed above {above} and below {below}, unlike in {scope}.":
+      {
+        sv: "{title} (#{placement} i {scope}) ligger före {above} och efter {below}, till skillnad från i {scope}.",
+      },
+    "{person} is nominated twice: #{first} {firstTitle} and #{second} {secondTitle}.":
+      {
+        sv: "{person} är nominerad två gånger: #{first} {firstTitle} och #{second} {secondTitle}.",
+      },
     "No award this year": { sv: "Inget pris i år" },
     reviewed: { sv: "granskade" },
     "Your {year} ceremony is ready": { sv: "Din {year}-ceremoni är klar" },
@@ -2994,23 +2950,9 @@
       },
     "Re-import CSVs": { sv: "Återimportera CSV:er" },
     "Import CSVs": { sv: "Importera CSV:er" },
-    "Connected spreadsheet ID: {id}. Two-way sync ready.": {
-      sv: "Anslutet kalkylarks-ID: {id}. Tvåvägssynk redo.",
-    },
-    "Create a workbook on Google Drive or connect an existing sheet.": {
-      sv: "Skapa en arbetsbok på Google Drive eller anslut ett befintligt kalkylark.",
-    },
-    "Open in Sheets ↗": { sv: "Öppna i Sheets ↗" },
-    "Sync / Push": { sv: "Synka / Skicka" },
-    "Connect sheet": { sv: "Anslut kalkylark" },
-    Disconnect: { sv: "Koppla från" },
     "Disconnect Letterboxd RSS sync? This stops automatic intake sync and removes your saved username. Previously imported films and ratings will stay in your archive.":
       {
         sv: "Koppla från Letterboxd RSS-synk? Detta stoppar automatisk intagssynk och tar bort ditt sparade användarnamn. Tidigare importerade filmer och betyg stannar kvar i ditt arkiv.",
-      },
-    "Disconnect Google Sheet? This removes the connected spreadsheet link and stops syncing. Previously imported films and archive data will stay in your account.":
-      {
-        sv: "Koppla från Google Sheet? Detta tar bort den anslutna kalkylarkslänken och stoppar synkning. Tidigare importerade filmer och arkivdata stannar kvar på ditt konto.",
       },
     "Disconnecting Letterboxd RSS sync…": {
       sv: "Kopplar från Letterboxd RSS-synk…",
@@ -3018,7 +2960,6 @@
     "Letterboxd RSS sync disconnected.": {
       sv: "Letterboxd RSS-synk frånkopplad.",
     },
-    "Google Sheet disconnected.": { sv: "Google Sheet frånkopplat." },
     "Last synced on {date}.": { sv: "Senast synkad {date}." },
     "Sync future watches automatically": {
       sv: "Synka framtida visningar automatiskt",
@@ -3028,14 +2969,6 @@
         sv: "Anslut ditt Letterboxd-användarnamn för att spara nya dagboksinlägg via RSS. Se återstående arbete i Bygg dina Oskars.",
       },
     "Connect Letterboxd": { sv: "Anslut Letterboxd" },
-    "Track your archive in Google Sheets": {
-      sv: "Följ ditt arkiv i Google Sheets",
-    },
-    "Connect a Google Sheet to edit your films in a spreadsheet and sync changes back anytime.":
-      {
-        sv: "Anslut ett Google Sheet för att redigera dina filmer i ett kalkylark och synka tillbaka ändringar när som helst.",
-      },
-    "Connect Google Sheet": { sv: "Anslut Google Sheet" },
     "Connected source suggestion": { sv: "Förslag på ansluten källa" },
     "Dismiss suggestion": { sv: "Avfärda förslag" },
     "How does fresh start work?": { sv: "Hur fungerar en nystart?" },
@@ -3044,14 +2977,6 @@
         sv: "Välj ett premiärår för att markera filmer du har sett, eller logga en film med + i sidhuvudet.",
       },
     "Explore release years ↗": { sv: "Utforska utgivningsår ↗" },
-    "How does Google Sheets sync work?": {
-      sv: "Hur fungerar synk med Google Sheets?",
-    },
-    "Your sheet keeps Watched, Watchlist, and Awards tabs. Edit it in Google Sheets, then sync changes into your archive or push your archive back anytime.":
-      {
-        sv: "Ditt kalkylark har flikarna Watched, Watchlist och Awards. Redigera det i Google Sheets och synka sedan in ändringar i ditt arkiv eller skicka tillbaka arkivet när som helst.",
-      },
-    "Open Google Sheets import ↗": { sv: "Öppna import från Google Sheets ↗" },
     "Year in review": { sv: "Året i backspegeln" },
     "A yearly snapshot of viewing volume, tastes, and habits for any calendar year with recorded watch dates.":
       {

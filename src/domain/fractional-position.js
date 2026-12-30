@@ -32,13 +32,36 @@ window.fractionalPositionBetween = function (before, after) {
   let alphabet = FRACTIONAL_POSITION_ALPHABET;
   before = before || "";
   let afterConstrained = after != null;
+  let afterStr = afterConstrained ? String(after) : "";
+  for (let ch of before) {
+    if (alphabet.indexOf(ch) === -1) {
+      throw new RangeError(
+        `Invalid fractional position character in before: ${ch}`,
+      );
+    }
+  }
+  if (afterConstrained) {
+    for (let ch of afterStr) {
+      if (alphabet.indexOf(ch) === -1) {
+        throw new RangeError(
+          `Invalid fractional position character in after: ${ch}`,
+        );
+      }
+    }
+    if (afterStr === "" || before >= afterStr) {
+      throw new RangeError(
+        `Invalid fractional position bounds: before=${JSON.stringify(before)}, after=${JSON.stringify(afterStr)}`,
+      );
+    }
+  }
   let result = "";
   let i = 0;
+  let upperConstrained = afterConstrained;
   while (true) {
     let digitBefore = i < before.length ? alphabet.indexOf(before[i]) : 0;
     let digitAfter =
-      afterConstrained && i < after.length
-        ? alphabet.indexOf(after[i])
+      upperConstrained && i < afterStr.length
+        ? alphabet.indexOf(afterStr[i])
         : alphabet.length;
     if (digitBefore === digitAfter) {
       result += alphabet[digitBefore];
@@ -47,7 +70,13 @@ window.fractionalPositionBetween = function (before, after) {
     }
     if (digitAfter - digitBefore > 1) {
       let mid = Math.floor((digitBefore + digitAfter) / 2);
-      return result + alphabet[mid];
+      let key = result + alphabet[mid];
+      if ((before && key <= before) || (afterConstrained && key >= afterStr)) {
+        throw new RangeError(
+          `No fractional position exists between ${JSON.stringify(before)} and ${JSON.stringify(afterStr)}`,
+        );
+      }
+      return key;
     }
     // Adjacent digits: take before's digit and descend one level deeper.
     // The difference is fully consumed at this digit, so nothing below it
@@ -55,6 +84,6 @@ window.fractionalPositionBetween = function (before, after) {
     // (if any) still constrain the lower end.
     result += alphabet[digitBefore];
     i += 1;
-    afterConstrained = false;
+    upperConstrained = false;
   }
 };

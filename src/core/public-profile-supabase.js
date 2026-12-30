@@ -28,15 +28,17 @@
     }
   }
 
-  // A profile's rankings in one RPC call, as public_rankings rows. Paging the
-  // view instead re-evaluates every ranking per page; it remains the fallback
-  // when the RPC fails or is not deployed yet.
+  // Compatibility paging is only for an undeployed RPC. A timeout must not
+  // retry the same ranking work through the view.
   async function fetchPublicRankings(client, slug) {
-    try {
+    if (typeof client.rpc === "function") {
       let { data, error } = await client.rpc("read_ranking_projection", {
         p_public_slug: slug,
       });
-      if (!error && Array.isArray(data))
+      if (error && error.code !== "PGRST202") throw error;
+      if (!error) {
+        if (!Array.isArray(data))
+          throw new Error("Invalid ranking projection response.");
         return data.flatMap((ranking) =>
           (ranking.ranking_entries || []).map((entry) => ({
             public_slug: slug,
@@ -50,16 +52,7 @@
             tie_group_title: entry.tie_group_title,
           })),
         );
-      if (error)
-        console.warn?.(
-          "read_ranking_projection failed, falling back to paged public rankings",
-          error,
-        );
-    } catch (e) {
-      console.warn?.(
-        "read_ranking_projection exception, falling back to paged public rankings",
-        e,
-      );
+      }
     }
     return fetchAllPages((from, to) =>
       client

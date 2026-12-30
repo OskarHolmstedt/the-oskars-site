@@ -191,14 +191,6 @@
         ok: false,
         reason: ui("Nomination data changed. Preview the operation again."),
       };
-    let undoPreflight = window.createNominationPeriodsUndo?.(plan.nextPeriods);
-    if (!undoPreflight?.ok)
-      return {
-        ok: false,
-        reason: ui(
-          "A safe undo snapshot could not be recorded for this operation.",
-        ),
-      };
 
     let previousPeriods = {};
     Object.keys(plan.nextPeriods).forEach((key) => {
@@ -214,17 +206,6 @@
       });
       window.markAggregatesDirty?.("nomination placement plan applied");
       window.ensureAggregatesFresh?.();
-      let appliedPeriods = {};
-      Object.keys(plan.nextPeriods).forEach((key) => {
-        appliedPeriods[key] = window.state.years?.[key];
-      });
-      let undoResult = window.createNominationPeriodsUndo?.(appliedPeriods, {
-        beforePeriods: previousPeriods,
-      });
-      if (!undoResult?.ok)
-        throw new Error(
-          ui("A safe undo snapshot could not be recorded for this operation."),
-        );
       let auditEntry = null;
       if (window.recordEdit) {
         auditEntry = window.recordEdit({
@@ -233,14 +214,7 @@
           sheetHint: plan.sheetHint,
           changes: editLogChanges(plan),
           context: plan.context,
-          undo: undoResult.payload,
         });
-        if (!auditEntry.undo)
-          throw new Error(
-            ui(
-              "A safe undo snapshot could not be recorded for this operation.",
-            ),
-          );
       }
       plan.applied = true;
       return Object.assign({ ok: true, plan, auditEntry }, plan.result || {});

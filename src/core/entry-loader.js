@@ -366,58 +366,42 @@
   // always the first thing painted regardless of how much the rest of a page's
   // dependency chain has to load (previously home/editor/data only rendered the
   // header from their own page script, i.e. after the *entire* list below).
-  window.OSKARS_STATS_COMPACT =
-    entry === "stats" &&
-    new URLSearchParams(window.location.search).get("statsSource") !== "legacy";
+  window.OSKARS_STATS_COMPACT = entry === "stats";
   // Period pages can enter Watchlist on startup or through the view switcher.
   // Only direct Watchlist visits skip initial archive hydration; the controller
   // also needs the compact reader available after a Watched-only startup.
-  window.OSKARS_PERIOD_WATCHLIST_COMPACT =
-    entry === "period" &&
-    new URLSearchParams(window.location.search).get("legacyWatchlist") !== "1";
+  window.OSKARS_PERIOD_WATCHLIST_COMPACT = entry === "period";
   window.OSKARS_WATCHLIST_COMPACT =
     window.OSKARS_PERIOD_WATCHLIST_COMPACT &&
     new URLSearchParams(window.location.search).get("view") === "watchlist";
   // Compact Completion cutover (issue #597 expansion): official-results,
   // award-bracket, and watch-goal completion paint fast from a compact
-  // read; directors/franchises/projects ("known collections") still needs
-  // the complete archive (the shared people/franchise indexes many other
-  // pages also depend on - a materially wider-blast-radius problem #592
-  // explicitly deferred), so that section shows a loading placeholder
-  // until the same eager background full hydration used elsewhere
-  // completes. `&legacyCompletion=1` is the manual escape hatch.
-  window.OSKARS_COMPLETION_COMPACT =
-    entry === "completion" &&
-    new URLSearchParams(window.location.search).get("legacyCompletion") !== "1";
+  // read; directors/franchises/projects ("known collections") loads once
+  // background full hydration completes.
+  window.OSKARS_COMPLETION_COMPACT = entry === "completion";
   // film.html compact-read cutover (issues #617, #879): a bookmarked/direct
   // film.html?id=<filmId> or ?tmdb=<tmdbId> visit gets a fast initial paint
   // from a one-film-scoped read instead of eager full archive hydration.
-  // &legacyFilm=1 is the manual escape hatch.
   window.OSKARS_FILM_COMPACT =
     entry === "film" &&
     Boolean(
       new URLSearchParams(window.location.search).get("id") ||
       new URLSearchParams(window.location.search).get("tmdb"),
-    ) &&
-    new URLSearchParams(window.location.search).get("legacyFilm") !== "1";
+    );
+  // films.html paged in Postgres (issue #642): read_film_catalog_page()
+  // serves the browse; the complete archive loads only for a filter or tool
+  // that needs it.
+  window.OSKARS_FILMS_COMPACT = entry === "films";
   // person.html compact-read cutover (issue #633): a canonical
   // person.html?id=<people.id uuid> visit reads only that person's slice
   // of the archive. A legacy name-slug URL keeps the complete read (it
   // needs the people index to find the person at all) and redirects to the
-  // uuid form, so the next visit is compact. `&legacyPerson=1` is the
-  // manual escape hatch.
-  // films.html paged in Postgres (issue #642): read_film_catalog_page()
-  // serves the browse; the complete archive loads only for a filter or tool
-  // that needs it. `&legacyFilms=1` keeps the complete read.
-  window.OSKARS_FILMS_COMPACT =
-    entry === "films" &&
-    new URLSearchParams(window.location.search).get("legacyFilms") !== "1";
+  // uuid form, so the next visit is compact.
   window.OSKARS_PERSON_COMPACT =
     entry === "person" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       new URLSearchParams(window.location.search).get("id") || "",
-    ) &&
-    new URLSearchParams(window.location.search).get("legacyPerson") !== "1";
+    );
   // Hydrated entries that read only part of the archive (issues #633, #679):
   // ensureOskarsData() fetches just these domains unless the session cache
   // already holds them. They are focused-shell entries, so header search
@@ -523,20 +507,31 @@
     ],
   };
   let entryHydrationDomains = hydrationDomainsByEntry[entry] || null;
-  // Hydrated entries whose people index needs read_people_directory_edges()
-  // before the page script runs (the others load it themselves).
-  let peopleEdgeEntries = new Set([
-    "discover",
-    "compare",
-    "presentation",
-    "trophies",
-  ]);
   window.OSKARS_ENTRY_HYDRATION_DOMAINS = entryHydrationDomains;
   let focusedShellEntries = new Set([
     "data",
     "profile",
     "user",
     "home",
+    "community",
+    "categories",
+    "periods",
+    "tags",
+    "trophies",
+    "franchises",
+    "subject",
+    "directors",
+    "collections",
+    "people",
+    "discover",
+    "category",
+    "presentation",
+    "compare",
+    "stats",
+    "films",
+    "completion",
+    "film",
+    "period",
     // Dedicated editors keep their scoped reads at startup; shared header
     // interactions hydrate the complete account archive on demand.
     "build",
@@ -551,12 +546,7 @@
     "merge",
     "rankings",
     ...(entryHydrationDomains ? [entry] : []),
-    ...(window.OSKARS_STATS_COMPACT ? ["stats"] : []),
-    ...(window.OSKARS_WATCHLIST_COMPACT ? ["period"] : []),
-    ...(window.OSKARS_COMPLETION_COMPACT ? ["completion"] : []),
-    ...(window.OSKARS_FILM_COMPACT ? ["film"] : []),
     ...(window.OSKARS_PERSON_COMPACT ? ["person"] : []),
-    ...(window.OSKARS_FILMS_COMPACT ? ["films"] : []),
   ]);
   let headerDependencies = [
     // Hydrated entries need bundled defaults before state creation. Focused
@@ -587,14 +577,13 @@
     "src/ui/archive-indexes.js",
     ...(focusedShellEntries.has(entry) ? ["src/core/focused-shell.js"] : []),
     "src/ui/site-header.js",
+    "src/ui/quick-add-modal.js",
   ];
 
   let dependencies = [
     ...(entry === "data" ? ["src/ui/browser-downloads.js"] : []),
     "src/core/canonical-data.js",
-    "src/core/canonical-data-official.js",
     "src/core/edit-log.js",
-    "src/core/edit-undo.js",
     "src/core/state.js",
     "src/domain/film-matching.js",
     "src/domain/film-filters.js",
@@ -610,6 +599,7 @@
       ? [
           COLLECTION_TROPHY_SOURCE,
           "src/domain/trophies.js",
+          "src/ui/medal-canvas.js",
           "src/ui/trophies.js",
         ]
       : []),
@@ -703,6 +693,7 @@
       ? ["src/domain/ranking-consistency.js", "src/domain/award-stories.js"]
       : []),
     ...(entry === "period" ? ["src/domain/decade-merge.js"] : []),
+    ...(entry === "periods" ? ["src/domain/merge-check.js"] : []),
     ...(["data", "awards-year"].includes(entry) ? ["src/domain/films.js"] : []),
     "src/domain/stats.js",
     ...(entry === "community" ? ["src/domain/community.js"] : []),
@@ -712,16 +703,7 @@
     "src/domain/shared-film-archive.js",
     "src/domain/people/subjects.js",
     "src/core/aggregates.js",
-    "src/imports/ranked-list.js",
     "src/domain/watchlists.js",
-    "src/imports/sheet-import-utils.js",
-    "src/imports/brackets.js",
-    "src/imports/bracket-sheet.js",
-    "src/imports/franchise-sheet.js",
-    "src/imports/director-sheet.js",
-    "src/imports/directors-franchises-sheet.js",
-    "src/imports/watchlist-export.js",
-    "src/imports/importer.js",
     "src/ui/country.js",
     "src/ui/film-rating.js",
     "src/ui/sort-keys.js",
@@ -765,7 +747,6 @@
           "src/imports/zip.js",
           "src/imports/letterboxd.js",
           "src/imports/imdb.js",
-          "src/imports/google-sheets.js",
         ]
       : entry === "profile"
         ? ["src/imports/import-proposals.js"]
@@ -893,7 +874,7 @@
       "src/domain/stats.js",
       "src/domain/official-completion.js",
       "src/domain/official-comparison.js",
-      "src/domain/supabase-legacy-hydration.js",
+      "src/domain/supabase-record-projection.js",
       "src/domain/supabase-stats.js",
       "src/ui/leaderboard.js",
       "src/ui/detail-scaffold.js",
@@ -931,6 +912,8 @@
       "src/ui/film-rating.js",
       "src/domain/awards.js",
       "src/domain/supabase-period-ballots.js",
+      // Finish category reviews the category with the award consistency rules.
+      "src/domain/merge-check.js",
       "src/domain/people/index.js",
       "src/domain/credits.js",
       "src/domain/posters.js",
@@ -947,6 +930,7 @@
       "src/domain/people/index.js",
       "src/ui/poster-deck.js",
       "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
       "src/domain/award-hub.js",
     ],
     build: [
@@ -955,6 +939,293 @@
       "src/domain/credits.js",
       "src/domain/people/index.js",
       "src/ui/poster-deck.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+    ],
+    community: [
+      "src/core/canonical-data.js",
+      "src/core/state.js",
+      "src/domain/community.js",
+      "src/ui/posters.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+    ],
+    categories: [
+      "src/core/state.js",
+      "src/domain/posters.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    periods: [
+      "src/core/state.js",
+      "src/domain/posters.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    tags: [
+      "src/core/state.js",
+      "src/domain/tags.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/domain/projects.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/pagination.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    trophies: [
+      COLLECTION_TROPHY_SOURCE,
+      "src/core/state.js",
+      "src/generated/canonical-lists.js",
+      "src/domain/canonical-lists.js",
+      "src/domain/film-matching.js",
+      "src/domain/credits.js",
+      "src/domain/posters.js",
+      "src/domain/trophies.js",
+      "src/ui/posters.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/ui/trophies.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    franchises: [
+      "src/core/state.js",
+      "src/domain/franchises.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/film-card.js",
+      "src/ui/film-table.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/pagination.js",
+      "src/ui/leaderboard.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    subject: [
+      "src/core/state.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/awards.js",
+      "src/domain/stats.js",
+      "src/ui/film-rating.js",
+      "src/ui/leaderboard.js",
+      "src/ui/collapsibles.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    directors: [
+      "src/core/state.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/film-card.js",
+      "src/ui/film-table.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/pagination.js",
+      "src/ui/leaderboard.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    collections: [
+      "src/core/state.js",
+      "src/domain/tags.js",
+      "src/domain/franchises.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+      "src/domain/collections-hub.js",
+    ],
+    people: [
+      "src/core/state.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/awards.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/view-state.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/pagination.js",
+      "src/ui/leaderboard.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/search.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    discover: [
+      "src/core/state.js",
+      "src/domain/film-matching.js",
+      "src/domain/film-filters.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/tags.js",
+      "src/domain/awards.js",
+      "src/domain/franchises.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/domain/watchlists.js",
+      "src/domain/watch-queue.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/view-state.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    category: [
+      "src/core/state.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/awards.js",
+      "src/domain/official-completion.js",
+      "src/domain/official-comparison.js",
+      "src/domain/supabase-official-results-hydration.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/ui/country.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/people-credits.js",
+      "src/ui/award-credit.js",
+      "src/ui/navigation.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/leaderboard.js",
+      "src/ui/progression.js",
+      "src/ui/collapsibles.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/supabase-entity-note.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    presentation: [
+      "src/core/state.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/tags.js",
+      "src/domain/awards.js",
+      "src/domain/franchises.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/domain/watchlists.js",
+      "src/domain/presentation-packs.js",
+      "src/ui/country.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/people-credits.js",
+      "src/ui/award-credit.js",
+      "src/ui/view-state.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/poster-deck.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+    ],
+    compare: [
+      "src/core/state.js",
+      "src/domain/credits.js",
+      "src/domain/people/index.js",
+      "src/domain/tags.js",
+      "src/domain/awards.js",
+      "src/domain/franchises.js",
+      "src/domain/posters.js",
+      "src/domain/stats.js",
+      "src/domain/watchlists.js",
+      "src/domain/compare-targets.js",
+      "src/ui/country.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/people-credits.js",
+      "src/ui/award-credit.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/leaderboard.js",
+      "src/ui/collapsibles.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/search.js",
+      "src/ui/scroll-affordance.js",
+      "src/domain/supabase-archive-index.js",
+      "src/pages/compare/panels.js",
+    ],
+    films: [
+      "src/core/state.js",
+      "src/domain/film-matching.js",
+      "src/domain/film-filters.js",
+      "src/domain/tags.js",
+      "src/domain/franchises.js",
+      "src/domain/collection-filters.js",
+      "src/domain/film-catalog.js",
+      "src/domain/supabase-film-catalog.js",
+      "src/domain/posters.js",
+      "src/domain/watchlists.js",
+      "src/ui/country.js",
+      "src/ui/film-rating.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/view-state.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/pagination.js",
+      "src/ui/leaderboard.js",
+      "src/ui/detail-scaffold.js",
+      "src/ui/scroll-affordance.js",
+    ],
+    completion: [
+      "src/core/state.js",
+      "src/domain/film-matching.js",
+      "src/domain/credits.js",
+      "src/domain/awards.js",
+      "src/domain/award-bracket-completion.js",
+      "src/domain/watch-goals.js",
+      "src/domain/official-completion.js",
+      "src/generated/canonical-lists.js",
+      "src/domain/canonical-lists.js",
+      "src/domain/supabase-official-results-hydration.js",
+      "src/domain/supabase-completion.js",
+      "src/domain/posters.js",
+      "src/domain/watchlists.js",
+      "src/domain/projects.js",
+      "src/ui/sort-keys.js",
+      "src/ui/navigation.js",
+      "src/ui/film-card.js",
+      "src/ui/posters.js",
+      "src/ui/pagination.js",
+      "src/ui/leaderboard.js",
+      "src/ui/collapsibles.js",
       "src/ui/detail-scaffold.js",
       "src/ui/scroll-affordance.js",
     ],
@@ -1104,33 +1375,24 @@
     "awards-year",
     "build",
     "award",
-  ]);
-
-  // Entries that reuse the established window.state-derived view model while
-  // sourcing it exclusively from Supabase. Data installs its reconcile boundary
-  // after the pure view-model dependencies; live edits use workspace actions.
-  let supabaseHydratedEntries = new Set([
     "home",
-    "collections",
-    "films",
-    "people",
-    "directors",
-    "subject",
-    "category",
+    "community",
     "categories",
     "periods",
     "tags",
-    "discover",
-    "franchises",
-    "compare",
-    "presentation",
-    "community",
-    "completion",
     "trophies",
+    "franchises",
+    "subject",
+    "directors",
+    "collections",
+    "people",
+    "discover",
+    "category",
+    "presentation",
+    "compare",
     "stats",
-    "film",
-    "period",
-    "data",
+    "films",
+    "completion",
   ]);
 
   // Supabase-backed entries with real edit actions of their own that still
@@ -1149,30 +1411,14 @@
     "projects",
     "collection",
     "custom-collections",
+    "film",
+    "period",
+    "data",
   ]);
-  supabaseHydratedEntries.delete("home");
-  supabaseBackedEntries.add("home");
   window.OSKARS_HOME_COMPACT = entry === "home";
-  if (window.OSKARS_STATS_COMPACT) {
-    supabaseHydratedEntries.delete("stats");
-    supabaseBackedEntries.add("stats");
-  }
   let pageDependencies = supabaseBackedEntries.has(entry)
     ? supabaseEntryDependencies[entry] || []
     : dependencies;
-
-  function useLegacyStats() {
-    if (!window.OSKARS_STATS_COMPACT) return;
-    window.OSKARS_STATS_COMPACT = false;
-    focusedShellEntries.delete("stats");
-    supabaseBackedEntries.delete("stats");
-    supabaseHydratedEntries.add("stats");
-    headerDependencies = headerDependencies.filter(
-      (path) => path !== "src/core/focused-shell.js",
-    );
-    headerDependencies.unshift("src/generated/bundled-official-results.js");
-    pageDependencies = dependencies;
-  }
 
   // Data-access areas execute before cache wrappers are installed. Workspace
   // owns shared account/query context; each entry includes its interaction paths.
@@ -1557,7 +1803,6 @@
     await loadScript("runtime-mode.config.js", true);
     await loadScript("src/core/public-profile.js");
     if (window.redirectLegacyPublicProfile()) return;
-    await window.renderStaticHeaderAuth?.();
     await loadScript("src/core/public-profile-supabase.js");
     let runtimeModeResult = window.resolveRuntimeMode(
       window.OSKARS_RUNTIME_MODE,
@@ -1583,7 +1828,6 @@
       return;
     }
     await loadScript("config.local.js", true);
-    if (window.OSKARS_STATS_COMPACT_READS === false) useLegacyStats();
     // Every entry now runs entirely on Supabase (epic #428) - the Firebase
     // account-gate path this used to branch to is gone.
     // page-utils.js is normally part of headerDependencies below, but
@@ -1711,14 +1955,13 @@
     // rate-watched/build above) - these entries fall through to
     // the full legacy `dependencies` array below, which already
     // includes all three for every non-Supabase-pattern entry.
-    if (
-      supabaseHydratedEntries.has(entry) ||
-      supabaseFullDependencyEntries.has(entry)
-    )
-      await loadScript("src/domain/supabase-legacy-hydration.js");
+    if (supabaseFullDependencyEntries.has(entry))
+      await loadScript("src/domain/supabase-record-projection.js");
     // All period views can switch to Watchlist without reloading the page.
-    if (entry === "period")
+    if (entry === "period") {
       await loadScript("src/domain/supabase-watchlist.js");
+      await loadScript("src/domain/supabase-archive-index.js");
+    }
     if (entry === "films" || entry === "film")
       await loadScript("src/domain/supabase-film-catalog.js");
     // Community and member profiles read public data independently of the viewer's workspace.
@@ -1766,7 +2009,7 @@
     if (focusedShellEntries.has(entry)) {
       window.configureFocusedShell(async () => {
         await loadScript("src/generated/bundled-official-results.js");
-        await loadScript("src/domain/supabase-legacy-hydration.js");
+        await loadScript("src/domain/supabase-record-projection.js");
         for (let dependency of dependencies) await loadDependency(dependency);
       });
     }
@@ -1787,54 +2030,9 @@
       for (let dependency of pageDependencies) await loadDependency(dependency);
     } else {
       for (let dependency of pageDependencies) await loadDependency(dependency);
-      if (["film", "period", "data", "completion"].includes(entry))
-        await loadScript("src/ui/storage-status.js");
-      // Data imports retain the serialized full-account apply boundary.
+      // Data imports persist directly via scoped Supabase import writes.
       if (entry === "data")
-        await loadScript("src/core/supabase-legacy-writes.js");
-    }
-    let pageLoadsOwnData =
-      ["home", "data", "community", "collections"].includes(entry) ||
-      supabaseBackedEntries.has(entry) ||
-      supabaseFullDependencyEntries.has(entry) ||
-      // Compact Watchlist (issue #598): period.js manages its own lazy
-      // hydration for this one view (fetching read_watchlist_page() first,
-      // then falling back to a real ensureFocusedShellData() call before
-      // any write or unsupported-sort-axis interaction) - unlike stats/
-      // profile above, it keeps its full page dependency list (it's not in
-      // supabaseBackedEntries), only the automatic eager hydration below is
-      // skipped.
-      window.OSKARS_WATCHLIST_COMPACT ||
-      // Compact Completion (issue #597): completion.js manages its own
-      // lazy hydration (fetching the compact projection first, then
-      // falling back to a real ensureFocusedShellData() call before any
-      // write or once known-collections data is actually needed) - it
-      // keeps its full page dependency list, unlike stats/profile above,
-      // since it's not in supabaseBackedEntries.
-      window.OSKARS_COMPLETION_COMPACT ||
-      // Compact film detail (issue #617): film.js manages its own lazy
-      // hydration - fetching loadSupabaseFilmDetail() first, then falling
-      // back to a real ensureFocusedShellData() call before any write -
-      // it keeps its full page dependency list (it's not in
-      // supabaseBackedEntries), only the automatic eager hydration below
-      // is skipped.
-      window.OSKARS_FILM_COMPACT ||
-      // Paged Films browse (issue #642): films.js reads its page itself and
-      // loads the complete archive only when a filter or tool needs it.
-      window.OSKARS_FILMS_COMPACT;
-    // Home owns its compact reads and defers the archive to shell interactions.
-    // Community never hydrates here.
-    if (
-      !pageLoadsOwnData &&
-      (entry !== "user" ||
-        (await window.resolveSupabaseAuthState())?.status === "signed-in")
-    ) {
-      await window.ensureOskarsData(
-        entryHydrationDomains ? { domains: entryHydrationDomains } : {},
-      );
-      if (window.oskarsAccountAccessBlocked?.()) return;
-      if (peopleEdgeEntries.has(entry) && window.peopleDirectoryEdgesNeeded?.())
-        await window.loadPeopleDirectoryEdges({ allWatchlistItems: true });
+        await loadScript("src/core/supabase/import-writes.js");
     }
     await loadScript(
       entry === "home" ? "src/pages/home.js" : `src/pages/${entry}.js`,

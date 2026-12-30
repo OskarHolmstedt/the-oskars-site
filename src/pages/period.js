@@ -18,7 +18,7 @@
   let key = type === "alltime" ? "alltime" : periodIdentityState.key;
   let container = document.getElementById("periodPage");
   let valid =
-    (type === "year" && /^\d{4}(?:\/\d{2})?$/.test(key)) ||
+    (type === "year" && /^\d{4}$/.test(key)) ||
     ((type === "decade" || type === "century") && /^\d{4}s$/.test(key)) ||
     (type === "alltime" && key === "alltime");
   let awardPeriodType =
@@ -268,13 +268,25 @@
                   : 0) || left.localeCompare(right),
           )
         : [];
-    officialResult = type === "year" ? window.officialResultsPeriod(key) : null;
-    officialResultsBySource = officialSourceIds
-      .map((sourceId) => ({
+    officialResultsBySource = officialSourceIds.flatMap((sourceId) =>
+      window.officialResultsPeriodsForYear(key, sourceId).map((result) => ({
         sourceId,
-        result: window.officialResultsPeriod(key, sourceId),
-      }))
-      .filter((entry) => entry.result);
+        result,
+      })),
+    );
+    let academyResults = officialResultsBySource.filter(
+      (entry) => entry.sourceId === "academy-awards",
+    );
+    officialResult = academyResults.length
+      ? {
+          period: {
+            periodType: "years",
+            nominations: academyResults.flatMap(
+              (entry) => entry.result.period.nominations,
+            ),
+          },
+        }
+      : null;
     hasOfficialResults = officialResultsBySource.length > 0;
   }
   refreshOfficialResultsViewModel();
@@ -1769,7 +1781,9 @@
       ),
       rewatch: ui("Films you’ve already watched that you’d like to see again."),
       watchlist: ui("Films from this period saved to your watchlist."),
-      official: ui("Official awards and nominations for films from this year."),
+      official: ui(
+        "Official ceremonies covering this year. Film release years may differ.",
+      ),
     }[viewMode];
     let viewModeDescriptionHtml = viewModeDescription
       ? `<p class="period-view-description">${periodEscape(viewModeDescription)}</p>`
@@ -1804,9 +1818,6 @@
             .map((entry) =>
               window.renderPeriodOfficialResults({
                 ...entry.result,
-                // Official results only render on type === "year" pages
-                // (officialResultsBySource is only ever built for those), so
-                // every nomination in this period shares this page's key.
                 year: key,
                 canEdit,
                 // Personal-pick comparison only exists for Academy Awards
@@ -1889,10 +1900,46 @@
   });
 
   window.onSharedFilmArchiveChange?.(() => {
-    if (viewMode === "shared") render();
+    if (viewMode === "shared" && periodDirectReady) render();
   });
-  // Compact watchlists fetch through ensureCompactWatchlistFresh() in render().
-  render();
+  let periodDirectStartup =
+    typeof window.loadSupabaseHydrationDomains === "function" &&
+    !window.state?.isPublicProfileView &&
+    viewMode !== "watchlist";
+  let periodDirectReady = !periodDirectStartup;
+  if (periodDirectStartup) {
+    container.innerHTML = `<p class="detail-empty" role="status">${periodEscape(ui("Loading…"))}</p>`;
+    let domains =
+      viewMode === "shared"
+        ? [
+            "watched",
+            "rankings",
+            "personalAwards",
+            "franchises",
+            "catalogFilms",
+          ]
+        : ["watched", "rankings", "personalAwards"];
+    window.loadSupabaseHydrationDomains(domains).then((source) => {
+      let archive = window.buildSupabasePeriodArchive(source);
+      state.filmsById = archive.filmsById;
+      state.watchedOther = archive.watchedOther;
+      state.periods = archive.periods;
+      if (source.catalogFilms?.length) {
+        window.applySharedFilmArchive?.(
+          window.buildSharedFilmArchiveFromSupabase(
+            source.catalogFilms,
+            source.franchises,
+          ),
+        );
+      }
+      rebuildPeriodViewModel();
+      periodDirectReady = true;
+      render();
+    });
+  } else {
+    // Compact watchlists fetch through ensureCompactWatchlistFresh() in render().
+    render();
+  }
   // Only the year view reads official results.
   if (type === "year")
     window.hydrateOfficialResultsForPeriod?.(key).then(() => {
@@ -1900,7 +1947,7 @@
       officialResultsHydrationPending = false;
       if (viewMode === "official" && !hasOfficialResults)
         viewMode = periodUrlState.read().viewMode;
-      render();
+      if (periodDirectReady) render();
     });
   window.bindSupabaseEntityNoteEditor?.({
     container,
@@ -1908,13 +1955,15 @@
     entityKey: periodNoteKey,
     state: noteState,
     canEdit,
-    rerender: render,
+    rerender: () => {
+      if (periodDirectReady) render();
+    },
   });
   window.loadSupabaseEntityNote?.("period", periodNoteKey).then((note) => {
     let nextNote = note || "";
     if (noteState.note !== nextNote) {
       noteState.note = nextNote;
-      render();
+      if (periodDirectReady) render();
     }
   });
 

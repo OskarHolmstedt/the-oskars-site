@@ -21,6 +21,8 @@
     workspaceOwnerId = userId;
     workspaceState = null;
     workspaceLoadPromise = null;
+    window.invalidateCachedSupabaseHydrationSource?.(false);
+    window.clearSupabaseFilmDetailInFlight?.();
   }
 
   function beginWorkspaceMutation() {
@@ -265,6 +267,18 @@
     return null;
   }
 
+  // Only an undeployed RPC warrants the expensive ranking-view fallback.
+  // Timeouts and connection failures must reach the caller's recovery UI.
+  async function readRankingProjectionRpc(client, args) {
+    if (typeof client.rpc !== "function") return null;
+    let { data, error } = await client.rpc("read_ranking_projection", args);
+    if (error?.code === "PGRST202") return null;
+    if (error) throw error;
+    if (!Array.isArray(data))
+      throw new Error("Invalid ranking projection response.");
+    return data;
+  }
+
   // A watched/watchlist row's own columns as every hydration read selects
   // them; the film embed is added per query.
   const HYDRATION_WATCHED_FIELDS =
@@ -416,25 +430,25 @@
     // One call returns every ranking with its entries; paging the
     // ranking_entries view instead re-evaluates it for every page.
     rankings: async (client) => {
-      let projected = await readProjectionRpc(
-        client,
-        "read_ranking_projection",
-      );
+      let projected = await readRankingProjectionRpc(client);
       if (projected) return projected;
       let [rankings, rankingEntries] = await Promise.all([
         supabaseResultData(
           client.from("rankings").select("id, scope, scope_type").order("id"),
         ),
-        fetchAllSupabaseRows((withCount) =>
-          client
-            .from("ranking_entries")
-            .select(
-              "ranking_id, film_id, position, rank_confirmed, suppress_all_time_rank, tie_group_id, tie_group_title",
-              withCount ? { count: "exact" } : undefined,
-            )
-            .order("ranking_id")
-            .order("position")
-            .order("film_id"),
+        fetchAllSupabaseRows(
+          (withCount) =>
+            client
+              .from("ranking_entries")
+              .select(
+                "ranking_id, film_id, position, rank_confirmed, suppress_all_time_rank, tie_group_id, tie_group_title",
+                withCount ? { count: "exact" } : undefined,
+              )
+              .order("ranking_id")
+              .order("position")
+              .order("film_id"),
+          SUPABASE_FETCH_PAGE_SIZE,
+          2,
         ),
       ]);
       let entriesByRankingId = new Map();
@@ -467,7 +481,8 @@
           .select(
             "id, name, parent_id",
             withCount ? { count: "exact" } : undefined,
-          ),
+          )
+          .order("id"),
       ),
     catalogFilms: async (client) => {
       let projected = await readProjectionRpc(
@@ -481,7 +496,8 @@
           .select(
             LEGACY_HYDRATION_FILM_FIELDS,
             withCount ? { count: "exact" } : undefined,
-          ),
+          )
+          .order("id"),
       );
     },
     people: (client) =>
@@ -543,7 +559,7 @@
 
   /**
    * Loads the requested parts of the signed-in user's archive as raw rows
-   * for src/domain/supabase-legacy-hydration.js . Every domain
+   * for src/domain/supabase-record-projection.js . Every domain
    * not requested comes back empty, and `domains` lists exactly the ones
    * that were loaded, so a partial source is never mistaken for the
    * complete archive. Signed out, every domain is empty.
@@ -634,6 +650,9 @@
     },
     get readProjectionRpc() {
       return readProjectionRpc;
+    },
+    get readRankingProjectionRpc() {
+      return readRankingProjectionRpc;
     },
     get HYDRATION_WATCHED_FIELDS() {
       return HYDRATION_WATCHED_FIELDS;

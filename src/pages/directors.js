@@ -3,8 +3,10 @@
 (function () {
   let escape = window.pageEscape;
   let ui = window.uiText || ((text) => text);
-  window.load();
+  let directMode = typeof window.loadSupabaseHydrationDomains === "function";
+  if (!directMode) window.load();
   let container = document.getElementById("directorsPage");
+  let directRecords = null;
   let sortValues = new Set([
     "total",
     "name",
@@ -97,6 +99,7 @@
   }
 
   function directorRecords() {
+    if (directRecords) return directRecords;
     let watchedOtherById = new Map(
       (window.state.watchedOther || []).map((film) => [film.id, film]),
     );
@@ -311,6 +314,7 @@
     ${window.renderDetailStats({ itemsHtml: `<span><b>${allRecords.length}</b> ${escape(ui("Directors"))}</span><span><b>${inProgressCount}</b> ${escape(ui("In progress"))}</span>` })}
     ${allRecords.length ? `<form class="franchises-controls directors-controls" id="directorsControls"><div class="franchises-sort-controls"><label class="franchises-sort-control"><span>${escape(ui("Sort"))}</span><select name="sort"><option value="total"${sort === "total" ? " selected" : ""}>${escape(ui("Known films"))}</option><option value="name"${sort === "name" ? " selected" : ""}>${escape(ui("Name"))}</option><option value="watched"${sort === "watched" ? " selected" : ""}>${escape(ui("Watched"))}</option><option value="watchlisted"${sort === "watchlisted" ? " selected" : ""}>${escape(ui("Watchlist"))}</option><option value="completion"${sort === "completion" ? " selected" : ""}>${escape(ui("Known completion"))}</option><option value="rating"${sort === "rating" ? " selected" : ""}>${escape(ui("Average rating"))}</option></select></label>${window.renderChronologyControl({ iconOnly: true, escape, title: orderToggleLabel() })}</div><div class="franchises-toolbar-actions"><button type="button" class="sort-order-button sort-order-button--icon${filterIncomplete ? " is-active" : ""}" title="${escape(ui("In progress only"))}" aria-label="${escape(ui("In progress only"))}" aria-pressed="${filterIncomplete ? "true" : "false"}" data-directors-progress-filter>◐</button>${window.renderShuffleControl({ escape, label: ui("Shuffle") })}${window.renderFilmViewToggle({ view, listUrl: directorViewHref({ view: "list" }), gridUrl: directorViewHref({ view: "grid" }), escape, classes: "franchises-view-toggle directors-view-toggle", ariaLabel: ui("Director display"), live: true })}</div></form>${records.length ? `${paginationControls}${view === "grid" ? `<div class="director-grid">${initialVisible.map((record, index) => renderCard(record, index)).join("")}</div>${loadMoreHtml}` : `${listTable}${loadMoreHtml}`}${paginationControls}` : `<div class="detail-empty">${escape(ui("No directors match this filter."))}</div>`}` : `<div class="detail-empty"><h2>${escape(ui("No directors yet"))}</h2><p>${escape(ui("Directors appear when films or watchlist entries name them."))}</p></div>`}`;
     setupBatchObserver();
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(`${records.length} directors, ${renderedCount} shown`);
   }
 
@@ -370,7 +374,22 @@
   });
 
   window.addEventListener?.("oskars:localechange", render);
-  if (window.peopleDirectoryEdgesNeeded()) {
+  if (directMode) {
+    container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading directors…"))}</p>`;
+    Promise.all([
+      window.loadSupabaseHydrationDomains([
+        "watched",
+        "rankings",
+        "people",
+        "ownProjects",
+      ]),
+      window.loadSupabasePeopleDirectoryEdges?.({ allWatchlistItems: true }) ||
+        Promise.resolve([]),
+    ]).then(([source, edges]) => {
+      directRecords = window.buildSupabaseDirectorsArchive(source, edges);
+      render();
+    });
+  } else if (window.peopleDirectoryEdgesNeeded?.()) {
     container.innerHTML = `<p class="detail-empty" role="status">${escape(ui("Loading directors…"))}</p>`;
     window
       .loadPeopleDirectoryEdges({ allWatchlistItems: true })

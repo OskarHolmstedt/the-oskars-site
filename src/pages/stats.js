@@ -872,7 +872,7 @@ ${section(
       } catch (error) {
         if (!current()) return;
         console.warn("Could not load compact Stats.", error);
-        container.innerHTML = `<section class="detail-empty"><h2>${escape(ui("Could not load statistics."))}</h2><button type="button" data-stats-retry>${escape(ui("Try again"))}</button><p><a href="stats.html?statsSource=legacy">${escape(ui("Use the existing statistics view"))}</a></p></section>`;
+        container.innerHTML = `<section class="detail-empty"><h2>${escape(ui("Could not load statistics."))}</h2><button type="button" data-stats-retry>${escape(ui("Try again"))}</button></section>`;
         container
           .querySelector("[data-stats-retry]")
           ?.addEventListener("click", refreshStats);

@@ -690,6 +690,7 @@
       },
       rerender: reload,
     });
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(
       `${project.id}, ${watched.length} watched, ${queue.length} queue`,
     );

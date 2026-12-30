@@ -1,7 +1,7 @@
 /**
  * @file Controls the Supabase-backed person detail (issue #439): filmography,
  * awards, watchlist films, sorting, and order editing. Reads hydrate through
- * the same buildLegacyStateFromSupabaseHydration + rebuildAggregates()/
+ * the same projectSupabaseArchiveState + rebuildAggregates()/
  * ensurePeopleIndex() pipeline #438 built for the 15 read-only pages and
  * franchise.js (issue #439) already reuses - people/index.js's own domain
  * logic (rebuildPeopleIndex, directorCompletion, watchlistItemsByDirector,
@@ -992,7 +992,7 @@
             : "—";
           return `<tr>
       <td><span class="person-official-result${credit.winner ? " is-winner" : ""}">${credit.winner ? '<span aria-hidden="true">🏆</span> ' : ""}${personPageEscape(result)}</span></td>
-      <td><a class="period-link" href="${personPageEscape(`${window.periodPageUrl("year", credit.periodKey)}&view=official`)}">${personPageEscape(credit.periodKey)}</a></td>
+      <td>${window.renderOfficialPeriodYearLinks(credit.periodKey, personPageEscape)}</td>
       <td><a class="category-link" href="${personPageEscape(window.categoryPageUrl(credit.category))}">${personPageEscape(credit.category)}</a></td>
       <td>${filmHtml}</td>
       <td class="person-official-credit">${creditContext || "—"}</td>
@@ -1643,11 +1643,7 @@
                 row.position != null && row.position !== ""
                   ? rankedIndex++
                   : null;
-              return window.supabaseLegacyHydrationWatchlistItem?.(
-                row,
-                index,
-                chains,
-              );
+              return window.projectSupabaseWatchlistItem?.(row, index, chains);
             })
             .filter(Boolean);
           window.state._watchlistDirectorLookup = null;
@@ -1816,10 +1812,7 @@
         container.innerHTML = `<section class="detail-empty"><h1>${personPageEscape(ui("Person not found"))}</h1></section>`;
         return;
       }
-      Object.assign(
-        window.state,
-        window.buildLegacyStateFromSupabaseHydration(source),
-      );
+      Object.assign(window.state, window.projectSupabaseArchiveState(source));
       if (compact) window.applyProjectSourceIndex?.(source.ownProjects);
       // ensureOskarsData() normally does this (bootstrap.js) - needed here
       // too since person.html hydrates itself directly rather than going

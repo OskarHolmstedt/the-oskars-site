@@ -12,10 +12,8 @@ const CANONICAL_TOP_LEVEL_KEYS = [
   "collectionAwards",
   "watchlist",
   "watchedFilms",
-  "intakeWorkflows",
   "rankingReviews",
   "awardReviews",
-  "opinionRebuildSession",
   "projects",
   "peopleAliases",
   "rejectedPersonAliases",
@@ -143,76 +141,6 @@ const CANONICAL_PROJECT_FIELDS = new Set([
   "updatedAt",
 ]);
 
-const CANONICAL_WORKFLOW_FIELDS = new Set([
-  "auditEntryId",
-  "baseRevision",
-  "completedAt",
-  "createdAt",
-  "filmId",
-  "id",
-  "reopenedAt",
-  "schemaVersion",
-  "source",
-  "sourceRecordId",
-  "steps",
-  "summary",
-]);
-
-const CANONICAL_OPINION_REBUILD_FIELDS = new Set([
-  "schemaVersion",
-  "status",
-  "startedAt",
-  "finishedAt",
-  "films",
-  "watchlist",
-  "watchedOther",
-  "entityNotes",
-  "localRanks",
-  "rankingReviews",
-  "awardReviews",
-  "sourceConflicts",
-]);
-const CANONICAL_OPINION_REBUILD_FILM_FIELDS = new Set([
-  "awards",
-  "rating",
-  "ratingValue",
-  "ratingModifier",
-  "rank",
-  "yearRank",
-  "decadeRank",
-  "centuryRank",
-  "allTimeRank",
-  "suppressAllTimeRank",
-  "rankingGroupId",
-  "rankingGroupTitle",
-  "rankConfirmed",
-  "rankConfirmedByScope",
-  "review",
-  "wantToRewatch",
-  "rewatchTier",
-  "rewatchTierModifier",
-  "rewatchPosition",
-  "musicScore",
-  "musicRating",
-  "musicRatingValue",
-  "franchiseRanks",
-]);
-const CANONICAL_OPINION_REBUILD_WATCHLIST_FIELDS = new Set([
-  "tier",
-  "tierModifier",
-  "order",
-  "franchiseRanks",
-]);
-const CANONICAL_OPINION_REBUILD_WATCHED_FIELDS = new Set([
-  "rating",
-  "ratingValue",
-  "wantToRewatch",
-  "rewatchTier",
-  "rewatchTierModifier",
-  "rewatchPosition",
-  "franchiseRanks",
-]);
-
 const CANONICAL_SECRET_KEY =
   /^(?:api[-_]?key|access[-_]?token|client[-_]?secret|credential|oauth[-_]?token)$/i;
 
@@ -232,10 +160,8 @@ function canonicalEmptyDocument() {
     collectionAwards: { director: {}, franchise: {} },
     watchlist: [],
     watchedFilms: [],
-    intakeWorkflows: [],
     rankingReviews: { years: {}, decades: {}, centuries: {}, allTime: {} },
     awardReviews: { years: {} },
-    opinionRebuildSession: null,
     projects: [],
     peopleAliases: {},
     rejectedPersonAliases: [],
@@ -270,10 +196,8 @@ function canonicalLegacyMigration(source) {
   };
   migrated.watchlist = source.watchlist || [];
   migrated.watchedFilms = source.watchedFilms || source.watchedOther || [];
-  migrated.intakeWorkflows = source.intakeWorkflows || [];
   migrated.rankingReviews = source.rankingReviews || migrated.rankingReviews;
   migrated.awardReviews = source.awardReviews || migrated.awardReviews;
-  migrated.opinionRebuildSession = source.opinionRebuildSession || null;
   migrated.projects = source.projects || [];
   migrated.peopleAliases = source.peopleAliases || {};
   migrated.rejectedPersonAliases = source.rejectedPersonAliases || [];
@@ -300,9 +224,7 @@ window.migrateCanonicalData = function (source) {
     throw new Error("Canonical dataset must be an object");
   let version = source.canonicalSchemaVersion;
   if (version === undefined || version === null || version === 0) {
-    let legacyMigrated = canonicalLegacyMigration(canonicalClone(source));
-    canonicalNormalizeOpinionRebuildSession(legacyMigrated);
-    return legacyMigrated;
+    return canonicalLegacyMigration(canonicalClone(source));
   }
   if (!Number.isInteger(version) || version < 0)
     throw new Error("Unsupported canonical schema version");
@@ -316,6 +238,8 @@ window.migrateCanonicalData = function (source) {
     delete migrated.watchlistProjectSources;
     migrated.canonicalSchemaVersion = 2;
   }
+  delete migrated.intakeWorkflows;
+  delete migrated.opinionRebuildSession;
   if (migrated.canonicalSchemaVersion === 2) {
     let defaults = canonicalEmptyDocument();
     CANONICAL_TOP_LEVEL_KEYS.forEach((key) => {
@@ -323,7 +247,6 @@ window.migrateCanonicalData = function (source) {
     });
   }
   canonicalNormalizeLegacyMusicScoreFields(migrated);
-  canonicalNormalizeOpinionRebuildSession(migrated);
   return migrated;
 };
 
@@ -775,102 +698,6 @@ function canonicalValidateProjects(errors, projects) {
   });
 }
 
-/**
- * Validates one opinion-rebuild session, appending failures to `errors`.
- * Factored out of validateCanonicalData so the exact same check can also
- * decide, during migration, whether a stored session is too malformed to
- * keep (see canonicalNormalizeOpinionRebuildSession) - one definition of
- * "valid," not two that could drift.
- * @param {Array<{path: string, message: string}>} errors Accumulator.
- * @param {Object} session Candidate opinion-rebuild session.
- */
-function canonicalValidateOpinionRebuildSession(errors, session) {
-  if (!canonicalCheckRecord(errors, session, "$.opinionRebuildSession")) return;
-  canonicalCheckAllowedFields(
-    errors,
-    session,
-    "$.opinionRebuildSession",
-    CANONICAL_OPINION_REBUILD_FIELDS,
-  );
-  if (session.schemaVersion !== 1)
-    canonicalError(
-      errors,
-      "$.opinionRebuildSession.schemaVersion",
-      "must be 1",
-    );
-  if (!["active", "complete"].includes(session.status))
-    canonicalError(
-      errors,
-      "$.opinionRebuildSession.status",
-      "must be active or complete",
-    );
-  if (typeof session.startedAt !== "string" || !session.startedAt)
-    canonicalError(
-      errors,
-      "$.opinionRebuildSession.startedAt",
-      "must be a non-empty string",
-    );
-  if (
-    session.status === "complete" &&
-    (typeof session.finishedAt !== "string" || !session.finishedAt)
-  )
-    canonicalError(
-      errors,
-      "$.opinionRebuildSession.finishedAt",
-      "must be a non-empty string for a completed rebuild",
-    );
-  [
-    "films",
-    "watchlist",
-    "watchedOther",
-    "entityNotes",
-    "localRanks",
-    "rankingReviews",
-    "awardReviews",
-  ].forEach((key) =>
-    canonicalCheckRecord(
-      errors,
-      session[key],
-      `$.opinionRebuildSession.${key}`,
-    ),
-  );
-  canonicalCheckArray(
-    errors,
-    session.sourceConflicts,
-    "$.opinionRebuildSession.sourceConflicts",
-  );
-  /** @type {[string, Set<string>][]} */ ([
-    ["films", CANONICAL_OPINION_REBUILD_FILM_FIELDS],
-    ["watchlist", CANONICAL_OPINION_REBUILD_WATCHLIST_FIELDS],
-    ["watchedOther", CANONICAL_OPINION_REBUILD_WATCHED_FIELDS],
-  ]).forEach(([key, allowed]) => {
-    Object.entries(session[key] || {}).forEach(([recordId, snapshot]) => {
-      let path = `$.opinionRebuildSession.${key}.${recordId}`;
-      if (canonicalCheckRecord(errors, snapshot, path))
-        canonicalCheckAllowedFields(errors, snapshot, path, allowed);
-    });
-  });
-}
-
-/**
- * Resets a present-but-malformed opinionRebuildSession to null during
- * migration, rather than letting one corrupt in-progress "blind rebuild"
- * session block an otherwise-valid archive from loading at all. Safe: a
- * cleared session just means a stalled rebuild has to be restarted
- * (window.startOpinionRebuild), an already-supported recovery path -
- * losing that captured baseline is strictly better than the whole archive
- * refusing to load.
- * @param {Object} document Canonical dataset being migrated, mutated in place.
- */
-function canonicalNormalizeOpinionRebuildSession(document) {
-  if (!canonicalIsRecord(document)) return;
-  let session = document.opinionRebuildSession;
-  if (session === null || session === undefined) return;
-  let scratch = [];
-  canonicalValidateOpinionRebuildSession(scratch, session);
-  if (scratch.length) document.opinionRebuildSession = null;
-}
-
 function canonicalValidateOfficialResults(errors, sources) {
   if (!canonicalCheckRecord(errors, sources, "$.officialResults")) return;
   Object.entries(sources).forEach(([sourceId, source]) => {
@@ -1158,144 +985,6 @@ function canonicalValidateCollectionAwards(errors, collections) {
   });
 }
 
-function canonicalValidateWorkflows(errors, workflows) {
-  if (!canonicalCheckArray(errors, workflows, "$.intakeWorkflows")) return;
-  workflows.forEach((workflow, index) => {
-    let path = `$.intakeWorkflows[${index}]`;
-    if (!canonicalCheckRecord(errors, workflow, path)) return;
-    canonicalCheckAllowedFields(
-      errors,
-      workflow,
-      path,
-      CANONICAL_WORKFLOW_FIELDS,
-    );
-    canonicalCheckString(errors, workflow.id, `${path}.id`, true);
-    canonicalCheckString(errors, workflow.filmId, `${path}.filmId`, true);
-    canonicalCheckString(errors, workflow.createdAt, `${path}.createdAt`, true);
-    canonicalCheckString(
-      errors,
-      workflow.baseRevision,
-      `${path}.baseRevision`,
-      true,
-    );
-    if (workflow.schemaVersion !== 1)
-      canonicalError(errors, `${path}.schemaVersion`, "must be 1");
-    if (!["watchlist-transition", "fresh"].includes(workflow.source))
-      canonicalError(
-        errors,
-        `${path}.source`,
-        "must be watchlist-transition or fresh",
-      );
-    [
-      "sourceRecordId",
-      "completedAt",
-      "reopenedAt",
-      "summary",
-      "auditEntryId",
-    ].forEach((field) => {
-      if (workflow[field] !== undefined)
-        canonicalCheckString(errors, workflow[field], `${path}.${field}`);
-    });
-    if (String(workflow.summary || "").length > 1000)
-      canonicalError(
-        errors,
-        `${path}.summary`,
-        "must be at most 1000 characters",
-      );
-    if (
-      workflow.source === "watchlist-transition" &&
-      !String(workflow.sourceRecordId || "").trim()
-    )
-      canonicalError(
-        errors,
-        `${path}.sourceRecordId`,
-        "is required for a watchlist transition",
-      );
-    if (workflow.steps === undefined) {
-      canonicalError(errors, `${path}.steps`, "is required");
-    } else {
-      let stepsPath = `${path}.steps`;
-      if (!canonicalCheckRecord(errors, workflow.steps, stepsPath)) return;
-      canonicalCheckAllowedFields(
-        errors,
-        workflow.steps,
-        stepsPath,
-        new Set(["rating", "ranking", "awards"]),
-      );
-      ["rating", "ranking"].forEach((stepName) => {
-        let step = workflow.steps[stepName];
-        if (step === undefined) {
-          canonicalError(errors, `${stepsPath}.${stepName}`, "is required");
-          return;
-        }
-        let stepPath = `${stepsPath}.${stepName}`;
-        if (!canonicalCheckRecord(errors, step, stepPath)) return;
-        canonicalCheckAllowedFields(
-          errors,
-          step,
-          stepPath,
-          new Set(["completedAt", "decisionRef", "resultRef", "status"]),
-        );
-        let statuses =
-          stepName === "rating"
-            ? ["pending", "complete"]
-            : ["pending", "complete", "not-applicable"];
-        if (!statuses.includes(step.status))
-          canonicalError(
-            errors,
-            `${stepPath}.status`,
-            "has an unsupported status",
-          );
-        ["completedAt", "decisionRef", "resultRef"].forEach((field) => {
-          if (step[field] !== undefined)
-            canonicalCheckString(errors, step[field], `${stepPath}.${field}`);
-        });
-      });
-      if (workflow.steps.awards === undefined) {
-        canonicalError(errors, `${stepsPath}.awards`, "is required");
-      } else {
-        let awardsPath = `${stepsPath}.awards`;
-        let awards = workflow.steps.awards;
-        if (!canonicalCheckRecord(errors, awards, awardsPath)) return;
-        canonicalCheckAllowedFields(
-          errors,
-          awards,
-          awardsPath,
-          new Set(["year", "decade", "century", "allTime"]),
-        );
-        ["year", "decade", "century", "allTime"].forEach((level) => {
-          if (awards[level] === undefined)
-            canonicalError(errors, `${awardsPath}.${level}`, "is required");
-        });
-        Object.entries(awards).forEach(([level, step]) => {
-          let stepPath = `${awardsPath}.${level}`;
-          if (!canonicalCheckRecord(errors, step, stepPath)) return;
-          canonicalCheckAllowedFields(
-            errors,
-            step,
-            stepPath,
-            new Set(["completedAt", "decisionRef", "resultRef", "status"]),
-          );
-          if (
-            !["pending", "complete", "none", "not-applicable"].includes(
-              step.status,
-            )
-          )
-            canonicalError(
-              errors,
-              `${stepPath}.status`,
-              "has an unsupported status",
-            );
-          ["completedAt", "decisionRef", "resultRef"].forEach((field) => {
-            if (step[field] !== undefined)
-              canonicalCheckString(errors, step[field], `${stepPath}.${field}`);
-          });
-        });
-      }
-    }
-  });
-}
-
 /**
  * Validates the complete canonical contract and reports actionable JSON paths.
  * @param {Object} source Current-version canonical dataset.
@@ -1367,7 +1056,6 @@ window.validateCanonicalData = function (source) {
         CANONICAL_WATCHED_FIELDS,
       ),
     );
-  canonicalValidateWorkflows(errors, source.intakeWorkflows);
   canonicalValidateProjects(errors, source.projects);
   [
     "peopleAliases",
@@ -1381,14 +1069,6 @@ window.validateCanonicalData = function (source) {
     canonicalCheckRecord(errors, source.rankingReviews, "$.rankingReviews");
   if (source.awardReviews !== undefined)
     canonicalCheckRecord(errors, source.awardReviews, "$.awardReviews");
-  if (
-    source.opinionRebuildSession !== null &&
-    source.opinionRebuildSession !== undefined
-  )
-    canonicalValidateOpinionRebuildSession(
-      errors,
-      source.opinionRebuildSession,
-    );
   if (
     canonicalCheckArray(
       errors,
@@ -1457,11 +1137,9 @@ window.getCanonicalData = function (source = window.state, options = {}) {
     },
     watchlist: source.watchlist || [],
     watchedFilms: source.watchedFilms || source.watchedOther || [],
-    intakeWorkflows: source.intakeWorkflows || [],
     rankingReviews:
       source.rankingReviews || canonicalEmptyDocument().rankingReviews,
     awardReviews: source.awardReviews || canonicalEmptyDocument().awardReviews,
-    opinionRebuildSession: source.opinionRebuildSession || null,
     projects: source.projects || [],
     peopleAliases: source.peopleAliases || {},
     rejectedPersonAliases: source.rejectedPersonAliases || [],
@@ -1592,10 +1270,8 @@ window.canonicalDataToRuntimeState = function (source) {
     collectionAwards: canonical.collectionAwards,
     watchlist: canonical.watchlist,
     watchedOther: canonical.watchedFilms,
-    intakeWorkflows: canonical.intakeWorkflows,
     rankingReviews: canonical.rankingReviews,
     awardReviews: canonical.awardReviews,
-    opinionRebuildSession: canonical.opinionRebuildSession,
     projects: canonical.projects,
     peopleAliases: canonical.peopleAliases,
     rejectedPersonAliases: canonical.rejectedPersonAliases,
@@ -1653,10 +1329,8 @@ const CANONICAL_OPT_IN_SECTIONS = new Set(["localRanks"]);
 // with no public value; declinedOfficialWatchlistAdds references curation
 // housekeeping for shared-archive auto-add reconciliation, with no public value.
 const CANONICAL_PRIVATE_SECTIONS = new Set([
-  "intakeWorkflows",
   "rankingReviews",
   "awardReviews",
-  "opinionRebuildSession",
   "projects",
   "rejectedPersonAliases",
   "declinedOfficialWatchlistAdds",
@@ -1788,28 +1462,6 @@ function filterUrlOnlyRecord(record) {
       filtered[key] = value;
   });
   return filtered;
-}
-
-function publicSectionRecordCount(value) {
-  if (Array.isArray(value)) return value.length;
-  if (canonicalIsRecord(value)) return Object.keys(value).length;
-  return 0;
-}
-
-function yearsFilmCount(years) {
-  return Object.values(years || {}).reduce(
-    (sum, period) => sum + (period?.films?.length || 0),
-    0,
-  );
-}
-
-function entityScopedCount(scoped) {
-  if (!canonicalIsRecord(scoped)) return 0;
-  return Object.values(scoped).reduce(
-    (sum, bucket) =>
-      sum + (canonicalIsRecord(bucket) ? Object.keys(bucket).length : 0),
-    0,
-  );
 }
 
 /**
@@ -1957,136 +1609,4 @@ window.assertPublicData = function (source) {
     ),
     { code: "OSKARS_INVALID_PUBLIC_DATA", validationErrors: result.errors },
   );
-};
-
-/**
- * Builds a publication preview organized by disclosed section and record
- * count, so an owner can inspect exactly what would be published before
- * doing so.
- * @param {Object} canonical Valid current canonical dataset.
- * @param {{optIn?: Array<string>|Set<string>}} [options] Owner-selected opt-in sections.
- * @returns {{projection: Object, sections: Array<Object>, valid: boolean, errors: Array}} Preview.
- */
-window.publicProjectionPreview = function (canonical, options = {}) {
-  let optIn =
-    options.optIn instanceof Set ? options.optIn : new Set(options.optIn || []);
-  let projection = window.buildPublicProjection(canonical, options);
-  let sections = [
-    {
-      section: "years",
-      disclosure: "public",
-      includedRecordCount: yearsFilmCount(projection.years),
-      totalRecordCount: yearsFilmCount(canonical.years),
-    },
-    {
-      section: "officialResults",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(projection.officialResults),
-      totalRecordCount: publicSectionRecordCount(canonical.officialResults),
-    },
-    {
-      section: "collectionAwards",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(
-        projection.collectionAwards,
-      ),
-      totalRecordCount: publicSectionRecordCount(canonical.collectionAwards),
-    },
-    {
-      section: "watchedFilms",
-      disclosure: "public",
-      includedRecordCount: projection.watchedFilms.length,
-      totalRecordCount: (canonical.watchedFilms || []).length,
-    },
-    {
-      section: "peopleAliases",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(projection.peopleAliases),
-      totalRecordCount: publicSectionRecordCount(canonical.peopleAliases),
-    },
-    {
-      section: "personPortraits",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(projection.personPortraits),
-      totalRecordCount: publicSectionRecordCount(canonical.personPortraits),
-    },
-    {
-      section: "franchiseLinks",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(projection.franchiseLinks),
-      totalRecordCount: publicSectionRecordCount(canonical.franchiseLinks),
-    },
-    {
-      section: "directorLinks",
-      disclosure: "public",
-      includedRecordCount: publicSectionRecordCount(projection.directorLinks),
-      totalRecordCount: publicSectionRecordCount(canonical.directorLinks),
-    },
-    {
-      section: "localRanks",
-      disclosure: optIn.has("localRanks")
-        ? "opt-in (included)"
-        : "opt-in (excluded)",
-      includedRecordCount: optIn.has("localRanks")
-        ? entityScopedCount(projection.localRanks)
-        : 0,
-      totalRecordCount: entityScopedCount(canonical.localRanks),
-    },
-    {
-      section: "watchlist",
-      disclosure: "public",
-      includedRecordCount: (projection.watchlist || []).length,
-      totalRecordCount: (canonical.watchlist || []).length,
-    },
-    {
-      section: "intakeWorkflows",
-      disclosure: "private",
-      includedRecordCount: 0,
-      totalRecordCount: (canonical.intakeWorkflows || []).length,
-    },
-    {
-      section: "projects",
-      disclosure: "private",
-      includedRecordCount: 0,
-      totalRecordCount: (canonical.projects || []).length,
-    },
-    {
-      section: "rejectedPersonAliases",
-      disclosure: "private",
-      includedRecordCount: 0,
-      totalRecordCount: (canonical.rejectedPersonAliases || []).length,
-    },
-    {
-      section: "entityNotes",
-      disclosure: "private",
-      includedRecordCount: 0,
-      totalRecordCount: entityScopedCount(canonical.entityNotes),
-    },
-    {
-      section: "editLog",
-      disclosure: "private",
-      includedRecordCount: 0,
-      totalRecordCount: (canonical.editLog || []).length,
-    },
-  ];
-  let validation = window.validatePublicData(projection);
-  return {
-    projection,
-    sections,
-    valid: validation.valid,
-    errors: validation.errors,
-  };
-};
-
-/**
- * Produces byte-stable, normalized public-profile JSON with a trailing
- * newline, mirroring serializeCanonicalData's determinism guarantees.
- * @param {Object} canonical Valid current canonical dataset.
- * @param {{optIn?: Array<string>|Set<string>}} [options] Owner-selected opt-in sections.
- * @returns {string} Deterministically formatted public-profile JSON.
- */
-window.serializePublicData = function (canonical, options = {}) {
-  let projection = window.buildPublicProjection(canonical, options);
-  window.assertPublicData(projection);
-  return `${JSON.stringify(canonicalNormalize(projection), null, 2)}\n`;
 };

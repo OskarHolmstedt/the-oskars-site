@@ -189,9 +189,11 @@
     return `<div class="${escape(classes)}"><table class="period-year-grid"><thead><tr><th scope="col">${escape(ui("All-time"))}</th><th scope="col">${escape(ui("Century"))}</th><th scope="col">${escape(ui("Decade"))}</th>${digitHeaders}</tr></thead><tbody>${rows}</tbody></table></div>`;
   };
 
-  /** Renders the canonical category board with compact-preview or visual-card treatment. @param {{compact?: boolean, visual?: boolean, posterFilmsForCategory?: (category: string) => FilmRecord[]}} [options] Presentation options. @returns {string} Category board HTML. */
+  /** Renders the canonical category board with compact-preview or visual-card treatment. @param {{compact?: boolean, visual?: boolean, summaries?: Map<string, Object>, posterFilmsForCategory?: (category: string) => FilmRecord[]}} [options] Presentation options. @returns {string} Category board HTML. */
   window.renderCategoryIndexBoard = function (options = {}) {
-    let summaries = options.compact ? null : categorySummaries();
+    let summaries = options.compact
+      ? null
+      : options.summaries || categorySummaries();
     let empty = {
       nominations: 0,
       winners: 0,

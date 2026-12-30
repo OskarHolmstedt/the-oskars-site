@@ -3,7 +3,7 @@
 /** Builds Stats models from versioned narrow SQL inputs using the canonical merger. @param {Object} source Compact Stats projection. @param {Object|null} [officialFallback] Bundled Academy source when live Academy data is absent. @returns {Object} Viewing and award agreement models. */
 window.buildSupabaseStatsModel = function (source, officialFallback = null) {
   if (source?.version !== 1) throw new Error("Unsupported Stats response.");
-  let shaped = window.buildLegacyStateFromSupabaseHydration(source);
+  let shaped = window.projectSupabaseArchiveState(source);
   let store = { years: shaped.years, filmsById: {} };
   for (let [year, period] of Object.entries(shaped.years)) {
     for (let film of period.films || []) {

@@ -7,7 +7,8 @@
 window.WATCH_GOAL_TARGETS = { year: 10, decade: 20, century: 40, alltime: 10 };
 
 function watchGoalPeriodKey(periodType, year) {
-  let numericYear = Number(year);
+  let numericYear =
+    year === "" || year == null ? NaN : Number(String(year).trim());
   if (!Number.isFinite(numericYear)) return null;
   if (periodType === "alltime") return "alltime";
   if (periodType === "year") return String(numericYear);

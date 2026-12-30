@@ -469,12 +469,9 @@
         } else {
           window.OSKARS_SHARED_FILM_ARCHIVE_STATUS = "ready";
         }
-        Object.assign(
-          window.state,
-          window.buildLegacyStateFromSupabaseHydration(source),
-        );
+        Object.assign(window.state, window.projectSupabaseArchiveState(source));
         // state.filmsById is rebuilt from state.years by rebuildAggregates()
-        // itself, not by the reshape above (buildLegacyStateFromSupabaseHydration
+        // itself, not by the reshape above (projectSupabaseArchiveState
         // only returns years/watchedOther/watchlist/personPortraits) -
         // exactly the same second step ensureOskarsData() always takes.
         window.rebuildAggregates();
@@ -548,7 +545,7 @@
       throw new Error("Account changed while performing operation.");
     // Keep this one-film projection separate from any already-loaded archive.
     // Compound editors still upgrade through ensureFilmFullyHydrated.
-    collectionDetail = window.buildLegacyStateFromSupabaseHydration(source);
+    collectionDetail = window.projectSupabaseArchiveState(source);
     collectionPreview =
       Object.values(
         window.buildSharedFilmArchiveFromSupabase(
@@ -592,7 +589,7 @@
   // Type/Primary country/URL entirely, and the catalog preview surfaced
   // only TMDB/Country/Runtime out of an object that already carried
   // every other field too (see buildSharedFilmArchiveFromSupabase in
-  // src/domain/supabase-legacy-hydration.js).
+  // src/domain/supabase-record-projection.js).
   function objectiveFilmMetadataRows(film) {
     let isLetterboxdUrl = /letterboxd\.com|boxd\.it/i.test(
       String(film.url || ""),
@@ -801,7 +798,7 @@
       watchlistFranchiseChains =
         window.buildSupabaseFranchiseChains(franchiseCatalog);
     }
-    watchlistItem = window.supabaseLegacyHydrationWatchlistItem(
+    watchlistItem = window.projectSupabaseWatchlistItem(
       await window.loadSupabaseWatchlistItemDetail(watchlistItem.id),
       0,
       watchlistFranchiseChains,
@@ -1383,53 +1380,22 @@
       }
       <div class="film-quick-actions"><button type="submit">${filmPageEscape(ui("Save"))}</button></div>
     </form>`;
-    let busy = false;
-    function close() {
-      if (!panel.isConnected) return;
-      panel.hidePopover();
-      panel.remove();
-      currentlyEditing = false;
-      anchor.setAttribute("aria-expanded", "false");
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
-      anchor.focus();
-    }
-    function position() {
-      let bounds = anchor.getBoundingClientRect();
-      let size = panel.getBoundingClientRect();
-      let left = Math.max(
-        8,
-        Math.min(bounds.left, window.innerWidth - size.width - 8),
-      );
-      let top = bounds.bottom + 6;
-      if (top + size.height > window.innerHeight - 8)
-        top = bounds.top - size.height - 6;
-      panel.style.left = `${left}px`;
-      panel.style.top = `${Math.max(8, top)}px`;
-    }
     window.enhanceRatingInputs(panel);
-    let slider = panel.querySelector('[role="slider"]');
-    panel
-      .querySelector("[data-close-film-quick-editor]")
-      .addEventListener("click", close);
-    panel.addEventListener("toggle", (event) => {
-      if (event.newState === "closed") close();
-    });
-    panel.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (busy) return;
-      busy = true;
-      let controls = Array.from(panel.querySelectorAll("button, input"));
-      let enabledControls = controls.filter((control) => !control.disabled);
-      let values = Object.fromEntries(
-        new FormData(
-          /** @type {HTMLFormElement} */ (panel.querySelector("form")),
-        ).entries(),
-      );
-      enabledControls.forEach((control) => {
-        control.disabled = true;
-      });
-      try {
+    let slider = /** @type {HTMLElement|null} */ (
+      panel.querySelector('[role="slider"]')
+    );
+    currentlyEditing = true;
+    window.mountAnchoredPopoverEditor({
+      container,
+      anchor,
+      panel,
+      closeSelector: "[data-close-film-quick-editor]",
+      align: "left",
+      onClose() {
+        currentlyEditing = false;
+      },
+      focusTarget: () => slider,
+      async onSubmit(values, { close }) {
         let isCurrent =
           window.supabaseWorkspaceContext.beginWorkspaceMutation();
         if (field === "rating") {
@@ -1451,30 +1417,8 @@
         updateFilmViewUrl();
         render(false);
         container.querySelector(`[data-edit-film="${field}"]`)?.focus();
-      } catch (error) {
-        alert(error.message || String(error));
-        enabledControls.forEach((control) => {
-          control.disabled = false;
-        });
-      } finally {
-        busy = false;
-      }
+      },
     });
-    container.append(panel);
-    currentlyEditing = true;
-    anchor.setAttribute("aria-haspopup", "dialog");
-    anchor.setAttribute("aria-expanded", "true");
-    window.enhanceTierSetters?.(panel);
-    panel
-      .querySelectorAll("[data-tier-setter-tier], [data-tier-setter-mod]")
-      .forEach((button) => {
-        button.setAttribute("tabindex", "0");
-      });
-    panel.showPopover();
-    position();
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
-    (slider || panel.querySelector("[data-tier-setter-tier]")).focus();
   }
 
   // A catalog-only film has no personal record at all - it's

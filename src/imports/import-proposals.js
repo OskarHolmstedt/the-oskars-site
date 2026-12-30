@@ -210,7 +210,9 @@ window.importProposalDraftMetadata = function (
  * @param {ImportProposal} proposal Session proposal.
  * @param {Object} [options] Apply options.
  * @param {(label: string, done: number, total: number) => void} [options.onProgress]
- *   Forwarded to window.save() - see saveSupabaseHydratedState's onProgress.
+ *   Reports progress during persistence.
+ * @param {(proposal: ImportProposal, options?: Object) => Promise<boolean>|boolean} [options.persist]
+ *   Direct persistence boundary (e.g. `persistSupabaseImportProposal`).
  * @returns {Promise<{ok: boolean, errors?: string[], report?: ImportReport}>} Apply result.
  */
 window.applyImportProposal = async function (proposal, options = {}) {
@@ -247,10 +249,16 @@ window.applyImportProposal = async function (proposal, options = {}) {
     };
   }
   window.rebuildAggregates?.();
-  let saving = window.save?.({
-    immediate: true,
-    onProgress: options.onProgress,
-  });
+  let saving =
+    typeof options.persist === "function"
+      ? options.persist(proposal, {
+          onProgress: options.onProgress,
+          state: window.state,
+        })
+      : window.save?.({
+          immediate: true,
+          onProgress: options.onProgress,
+        });
   let saved = saving?.then ? await saving : saving !== false;
   if (!saved) {
     window.state = beforeState;
@@ -364,7 +372,8 @@ window.enrichImportProposalFreshFilms = async function (
           if (match) {
             applyTmdbMatchToImportedFilm(film, match);
             if (match.type && match.type !== "Film") {
-              yearFilms.splice(filmIndex, 1);
+              let currentIndex = yearFilms.indexOf(film);
+              if (currentIndex >= 0) yearFilms.splice(currentIndex, 1);
               proposal.candidateState.watchedOther ||= [];
               proposal.candidateState.watchedOther.push(
                 /** @type {WatchedOtherEntry} */ (film),

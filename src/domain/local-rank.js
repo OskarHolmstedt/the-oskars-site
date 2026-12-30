@@ -20,7 +20,10 @@
       return true;
     });
     (currentIds || []).forEach((id) => {
-      if (!seen.has(id)) ordered.push(id);
+      if (!seen.has(id)) {
+        seen.add(id);
+        ordered.push(id);
+      }
     });
     return ordered;
   };

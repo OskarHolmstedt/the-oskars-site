@@ -452,60 +452,16 @@ window.openInlineTierPopover = function (options = {}) {
     <div class="film-quick-actions"><button type="submit">${escape(ui("Save"))}</button></div>
   </form>`;
 
-  let editorBusy = false;
-  function close() {
-    if (!panel.isConnected) return;
-    try {
-      panel.hidePopover();
-    } catch (_) {}
-    panel.remove();
-    anchor.setAttribute("aria-expanded", "false");
-    window.removeEventListener("resize", position);
-    window.removeEventListener("scroll", position, true);
-    anchor.focus();
-  }
-
-  function position() {
-    let bounds = anchor.getBoundingClientRect();
-    let size = panel.getBoundingClientRect();
-    let left = bounds.left + bounds.width / 2 - size.width / 2;
-    left = Math.max(8, Math.min(left, window.innerWidth - size.width - 8));
-    let top = bounds.bottom + 6;
-    if (top + size.height > window.innerHeight - 8)
-      top = bounds.top - size.height - 6;
-    panel.style.left = `${left}px`;
-    panel.style.top = `${Math.max(8, top)}px`;
-  }
-
-  panel
-    .querySelector(
+  window.mountAnchoredPopoverEditor({
+    container,
+    anchor,
+    panel,
+    closeSelector:
       "[data-close-inline-tier-editor], [data-close-person-tier-editor]",
-    )
-    ?.addEventListener("click", close);
-
-  panel.addEventListener("toggle", (event) => {
-    if (/** @type {ToggleEvent} */ (event).newState === "closed") close();
-  });
-
-  let form = /** @type {HTMLFormElement} */ (panel.querySelector("form"));
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (editorBusy) return;
-    editorBusy = true;
-    let controls = Array.from(panel.querySelectorAll("button, input"));
-    let enabledControls = controls.filter(
-      (control) =>
-        !(/** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled),
-    );
-    let values = Object.fromEntries(new FormData(form).entries());
-    let newTier = String(values.tier || "");
-    let newModifier = String(values.tierModifier || "");
-
-    enabledControls.forEach((control) => {
-      /** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled =
-        true;
-    });
-    try {
+    align: "center",
+    async onSubmit(values, { close }) {
+      let newTier = String(values.tier || "");
+      let newModifier = String(values.tierModifier || "");
       if (type === "watchlist") {
         await window.setSupabaseWatchlistTier(targetId, newTier, newModifier);
         if (targetItem) {
@@ -531,33 +487,8 @@ window.openInlineTierPopover = function (options = {}) {
       }
       close();
       await onSaved?.({ targetId, tier: newTier, modifier: newModifier, type });
-    } catch (error) {
-      window.alert?.(error.message || String(error));
-      enabledControls.forEach((control) => {
-        /** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled =
-          false;
-      });
-    } finally {
-      editorBusy = false;
-    }
+    },
   });
-
-  container.append(panel);
-  anchor.setAttribute("aria-haspopup", "dialog");
-  anchor.setAttribute("aria-expanded", "true");
-  window.enhanceTierSetters?.(panel);
-  panel
-    .querySelectorAll("[data-tier-setter-tier], [data-tier-setter-mod]")
-    .forEach((button) => {
-      button.setAttribute("tabindex", "0");
-    });
-  panel.showPopover();
-  position();
-  window.addEventListener("resize", position);
-  window.addEventListener("scroll", position, true);
-  /** @type {HTMLElement|null} */ (
-    panel.querySelector("[data-tier-setter-tier]")
-  )?.focus();
   return panel;
 };
 

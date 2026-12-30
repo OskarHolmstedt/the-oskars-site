@@ -585,6 +585,23 @@
     if (!boundContainerEvents) {
       container.addEventListener("click", (event) => {
         if (handleTagTierEdit(event)) return;
+        let watchedButton = event.target.closest?.("[data-tag-watched-page]");
+        let watchlistButton = event.target.closest?.(
+          "[data-tag-watchlist-page]",
+        );
+        let combinedButton = event.target.closest?.("[data-tag-combined-page]");
+        let pageButton = watchedButton || watchlistButton || combinedButton;
+        if (pageButton) {
+          event.preventDefault();
+          window.location.href = tagViewUrl(
+            watchedButton
+              ? { watchedPage: pageButton.dataset.tagWatchedPage }
+              : watchlistButton
+                ? { watchlistPage: pageButton.dataset.tagWatchlistPage }
+                : { page: pageButton.dataset.tagCombinedPage },
+          );
+          return;
+        }
         handleTagCollectionAction(event);
       });
       boundContainerEvents = true;
@@ -611,21 +628,6 @@
           resetPages: true,
         });
       });
-    container.addEventListener("click", (event) => {
-      let watchedButton = event.target.closest?.("[data-tag-watched-page]");
-      let watchlistButton = event.target.closest?.("[data-tag-watchlist-page]");
-      let combinedButton = event.target.closest?.("[data-tag-combined-page]");
-      let button = watchedButton || watchlistButton || combinedButton;
-      if (!button) return;
-      event.preventDefault();
-      window.location.href = tagViewUrl(
-        watchedButton
-          ? { watchedPage: button.dataset.tagWatchedPage }
-          : watchlistButton
-            ? { watchlistPage: button.dataset.tagWatchlistPage }
-            : { page: button.dataset.tagCombinedPage },
-      );
-    });
     container
       .querySelector?.("[data-tag-watchlist-order-edit-toggle]")
       ?.addEventListener("click", () => {
@@ -720,6 +722,7 @@
       },
       rerender: reload,
     });
+    window.enhanceHorizontalScroll?.(container);
     finishRenderTimer?.(
       `${films.length} films, ${sortedWatchlistItems.length} watchlist`,
     );
@@ -785,13 +788,11 @@
       tagId = collection.tagId;
       let chains = window.buildSupabaseFranchiseChains(franchiseCatalog);
       tagFilms = collection.watched
-        .map((row) =>
-          window.supabaseLegacyHydrationFilmFromWatched(row, chains),
-        )
+        .map((row) => window.projectSupabaseWatchedFilm(row, chains))
         .filter(Boolean);
       watchlistItems = collection.watchlist
         .map((row, index) =>
-          window.supabaseLegacyHydrationWatchlistItem(row, index, chains),
+          window.projectSupabaseWatchlistItem(row, index, chains),
         )
         .filter(Boolean);
       if (!isCatalog)

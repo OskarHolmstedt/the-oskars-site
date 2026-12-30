@@ -1489,80 +1489,6 @@ pre.data-panel-status {
   gap: 8px;
   margin-top: 14px;
 }
-.intake-lookup {
-  margin: -4px 0 4px;
-}
-.intake-lookup:empty {
-  margin: 0;
-}
-.intake-lookup-heading {
-  margin: 0 0 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.intake-lookup-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.intake-lookup-card {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  padding: 4px 8px 4px 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-}
-.intake-lookup-card:hover {
-  border-color: var(--accent);
-}
-.intake-lookup-card img {
-  flex: 0 0 27px;
-  width: 27px;
-  height: 40px;
-  border-radius: 2px;
-  object-fit: cover;
-}
-.intake-lookup-card-noposter {
-  flex: 0 0 27px;
-  width: 27px;
-  height: 40px;
-  border-radius: 2px;
-  background: var(--surface-soft);
-}
-.intake-lookup-card span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.intake-lookup-confirm {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-soft);
-}
-.intake-lookup-confirm img {
-  flex: 0 0 46px;
-  width: 46px;
-  height: 68px;
-  border-radius: 3px;
-  object-fit: cover;
-}
-.intake-lookup-confirm p {
-  margin: 0 0 6px;
-}
-
 .data-form {
   display: grid;
   gap: 13px;
@@ -1645,82 +1571,6 @@ pre.data-panel-status {
 }
 .data-delete-row input[type="checkbox"] {
   flex-shrink: 0;
-}
-
-.intake-ranking-board {
-  margin-top: 18px;
-  padding: 18px;
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--line));
-  border-radius: 10px;
-  background: var(--surface-soft);
-}
-
-.intake-ranking-card {
-  position: relative;
-}
-.intake-ranking-card.is-current {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-  box-shadow: 0 8px 22px rgba(135, 52, 71, 0.18);
-}
-
-.intake-ranking-card.is-current {
-  cursor: grab;
-}
-.intake-ranking-card.is-current.dragging {
-  opacity: 0.45;
-}
-.intake-ranking-card.drop-target {
-  outline: 3px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.intake-step-enter {
-  animation: intake-step-fade-in 240ms ease;
-}
-@keyframes intake-step-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .intake-step-enter {
-    animation: none;
-  }
-}
-.intake-complete h3,
-.intake-ready h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.intake-complete .project-status-badge {
-  font-size: 12px;
-}
-
-.edit-log-change-list {
-  display: grid;
-  gap: 5px;
-  margin: 5px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.edit-log-change-list li {
-  display: grid;
-  grid-template-columns: minmax(100px, 0.7fr) minmax(80px, 1fr) auto minmax(
-      80px,
-      1fr
-    );
-  gap: 7px;
-  font-size: 12px;
-}
-.edit-log-change-list span {
-  overflow-wrap: anywhere;
 }
 
 /* Page shells, home dashboard, comparison, and browse indexes. */
@@ -2955,16 +2805,16 @@ pre.data-panel-status {
 }
 .period-year-grid
   .period-alltime-cell
-  a:not(.is-complete, .is-in-progress, .is-empty),
+  a:not(.is-complete, .is-in-progress, .is-not-started, .is-empty),
 .period-year-grid
   .period-century-cell
-  a:not(.is-complete, .is-in-progress, .is-empty) {
+  a:not(.is-complete, .is-in-progress, .is-not-started, .is-empty) {
   border-color: rgba(135, 52, 71, 0.2) !important;
   background: var(--surface-soft) !important;
 }
 .period-year-grid
   .period-alltime-cell
-  a:not(.is-complete, .is-in-progress, .is-empty) {
+  a:not(.is-complete, .is-in-progress, .is-not-started, .is-empty) {
   color: var(--on-accent) !important;
   background: var(--accent) !important;
 }
@@ -3872,6 +3722,17 @@ pre.data-panel-status {
 .leaderboard.detail-awards td:nth-child(3),
 .leaderboard.category-results td:nth-child(3) {
   width: auto;
+}
+/* The Periods award-merge report: short labels stay on one line, and the
+   Detail sentence gets the remaining width instead of a numeric column's. */
+.leaderboard.merge-check-table td:nth-child(n + 3) {
+  width: auto;
+}
+.leaderboard.merge-check-table td:not(:last-child) {
+  white-space: nowrap;
+}
+.leaderboard.merge-check-table td:last-child {
+  min-width: 18rem;
 }
 .leaderboard-position {
   width: 32px;
@@ -9880,6 +9741,19 @@ a.queue-arrow:hover {
   color: var(--muted);
   font-size: 13px;
 }
+.official-results-year-context {
+  color: var(--muted);
+  font-size: 13px;
+}
+.official-result-release-year {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.official-result-release-year.is-other-year {
+  color: var(--accent);
+  font-weight: 650;
+}
 .official-results-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12313,6 +12187,29 @@ summary.stats-awards-score:focus-visible {
   gap: 10px;
   margin-top: 14px;
 }
+.setup-finish-review {
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface));
+  border-radius: 8px;
+  margin: 14px 0 0;
+  padding: 12px;
+}
+.setup-finish-review-heading {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.setup-finish-review p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.setup-finish-review-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.setup-finish-review-list li + li {
+  margin-top: 4px;
+}
 .setup-ballot-next {
   background: color-mix(in srgb, var(--gold) 12%, var(--surface));
   border-radius: 8px;
@@ -12510,26 +12407,77 @@ summary.stats-awards-score:focus-visible {
   border-radius: 3px;
 }
 #rankYearPage .ranking-edit-card > .table-film-link {
-  font-size: 11px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
+  display: block;
+  font-size: 10.5px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-#rankYearPage .rank-shelf-rating-select {
+#rankYearPage .rank-card-year {
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+#rankYearPage .rank-shelf-rating-trigger {
   width: 100%;
   max-width: 100%;
   margin-top: auto;
   padding: 2px 4px;
   font-size: 11px;
   line-height: 1.2;
+  font-family: inherit;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+}
+#rankYearPage .rank-shelf-rating-trigger:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+#rankYearPage .setup-year-shelf-header .rank-shelf-rating-trigger {
+  width: auto;
+  margin-top: 0;
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+#rankYearPage .rank-shelf-pagination-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+#rankYearPage .rank-shelf-pagination-row .film-pagination {
+  margin: 0;
+}
+#rankYearPage [data-shelf-page-target].drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+.rank-quick-position {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.rank-quick-position input {
+  width: 64px;
+  padding: 3px 6px;
+  font: inherit;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--surface);
   color: inherit;
 }
-#rankYearPage .setup-year-shelf-header .rank-shelf-rating-select {
-  width: auto;
-  margin-top: 0;
-  flex-shrink: 0;
+.rank-quick-position-total {
+  color: var(--muted);
 }
 #rankYearPage .rank-unrated-tray {
   border: 1px dashed var(--line);
@@ -12594,10 +12542,20 @@ summary.stats-awards-score:focus-visible {
   padding: 0 6px 6px;
 }
 .setup-year-solitaire-card .setup-year-film-context {
-  padding-right: 8px;
-  padding-left: 8px;
+  font-size: 10px;
+  padding-inline: 5px;
 }
 .setup-year-film-rank {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid rgba(184, 135, 53, 0.34);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--gold) 12%, var(--surface));
+  color: var(--gold-ink);
+  font-size: 9px;
+  font-weight: 650;
+  line-height: 1.25;
   white-space: nowrap;
 }
 .setup-year-card-actions {
@@ -12847,46 +12805,47 @@ summary.stats-awards-score:focus-visible {
 /* Period ballot solitaire cascade: chronological subceremony stacks with full posters. */
 .setup-year-solitaire-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 8px;
   align-items: start;
 }
 .setup-year-solitaire-column {
   background: var(--surface-soft);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 10px;
+  padding: 6px;
 }
 .setup-year-solitaire-column.is-empty {
   border-style: dashed;
 }
 .setup-year-solitaire-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
 }
 .setup-year-solitaire-meta {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px;
   min-width: 0;
 }
 .setup-year-solitaire-scope {
   margin: 0;
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
 }
 .setup-year-solitaire-count {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
   white-space: nowrap;
 }
 .setup-year-solitaire-stack {
@@ -12898,6 +12857,7 @@ summary.stats-awards-score:focus-visible {
   background: var(--surface);
   border-radius: 8px;
   box-shadow: 0 3px 10px rgba(51, 42, 34, 0.14);
+  gap: 0;
   transition:
     transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
     box-shadow 160ms ease,
@@ -12925,29 +12885,80 @@ summary.stats-awards-score:focus-visible {
   filter: brightness(0.9);
 }
 .setup-year-solitaire-card .setup-year-pool-title {
-  font-size: 12px;
-  line-height: 1.25;
-  min-height: 0;
-  padding: 6px 8px 2px;
+  display: block;
+  font-size: 10px;
+  line-height: 1.2;
+  height: calc(1.2em + 4px);
+  min-height: calc(1.2em + 4px);
+  padding: 3px 5px 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.setup-year-solitaire-card .setup-year-film-context {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 3px;
+  font-size: 9px;
+  height: 15px;
+  min-height: 15px;
+  padding: 0 5px 1px;
+}
+.setup-year-solitaire-card .film-rating-value {
+  white-space: nowrap;
+  font-size: 8.5px;
+  line-height: 1.1;
+  min-width: 0;
+}
+.setup-year-solitaire-card .setup-year-film-rank {
+  font-size: 8px;
+  line-height: 1.15;
+  padding: 0 4px;
+  flex-shrink: 0;
 }
 .setup-year-solitaire-card .setup-year-source-hints {
-  padding: 0 8px 4px;
+  display: block;
+  font-size: 9px;
+  line-height: 1.15;
+  height: calc(1.15em + 1px);
+  min-height: calc(1.15em + 1px);
+  padding: 0 5px 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.setup-year-solitaire-card .setup-year-source-rank {
+  text-decoration: none;
+  color: var(--muted);
+}
+.setup-year-solitaire-card .setup-year-source-rank:hover {
+  text-decoration: underline;
+  color: var(--accent-dark);
 }
 .setup-year-solitaire-card .setup-year-pool-credit {
-  font-size: 11px;
-  line-height: 1.25;
-  min-height: 0;
-  padding: 0 8px 7px;
+  display: block;
+  font-size: 9px;
+  line-height: 1.15;
+  height: calc(1.15em + 4px);
+  min-height: calc(1.15em + 4px);
+  padding: 0 5px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .setup-year-solitaire-more {
   width: 100%;
+  font-size: 10px;
+  padding: 3px 4px;
   text-align: center;
 }
 .setup-year-solitaire-done {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 10px;
   margin: 0;
-  padding: 20px 8px;
+  padding: 12px 4px;
   text-align: center;
 }
 .setup-year-solitaire-spread {
@@ -12967,6 +12978,10 @@ summary.stats-awards-score:focus-visible {
 .setup-year-solitaire-spread-grid {
   grid-template-columns: repeat(auto-fill, minmax(120px, 160px));
 }
+.setup-year-solitaire-spread-toggle {
+  font-size: 10px;
+  padding: 2px 6px;
+}
 .setup-year-solitaire-spread-toggle.is-active {
   background: var(--surface);
   border-color: var(--accent);
@@ -12981,6 +12996,13 @@ summary.stats-awards-score:focus-visible {
   .setup-year-solitaire-card:focus-within,
   .setup-year-solitaire-card.is-peeking {
     transform: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  .setup-year-solitaire-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
   }
 }
 
@@ -13019,748 +13041,6 @@ summary.stats-awards-score:focus-visible {
   .setup-year-solitaire-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-/* Presentation mode: read-only showcase sections using shared theme tokens. */
-.presentation-hero {
-  margin: 10px 0 38px;
-  text-align: center;
-}
-.presentation-hero h1 {
-  margin: 6px 0 8px;
-  font-size: 34px;
-}
-.presentation-hero p {
-  margin: 0 auto;
-  max-width: 560px;
-  color: var(--muted);
-}
-.presentation-stats {
-  justify-content: center;
-  margin-top: 18px;
-}
-.presentation-print-row {
-  margin-top: 16px;
-}
-.presentation-section {
-  margin: 0 0 42px;
-}
-.presentation-section > header {
-  margin: 0 0 14px;
-}
-.presentation-section > header h2 {
-  margin: 0 0 3px;
-}
-.presentation-section > header p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.film-grid.presentation-top-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-.presentation-film-card .film-title {
-  font-size: 13px;
-}
-.presentation-decade-rail {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
-}
-.presentation-decade-card {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink);
-  text-decoration: none;
-}
-.presentation-decade-card:hover {
-  border-color: var(--accent);
-}
-.presentation-decade-card .film-poster {
-  flex: 0 0 auto;
-  margin: 0;
-}
-.presentation-decade-body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.presentation-decade-body small {
-  color: var(--muted);
-}
-.presentation-decade-film {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.presentation-franchise-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-}
-.presentation-franchise-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink);
-  text-decoration: none;
-}
-.presentation-franchise-card:hover {
-  border-color: var(--accent);
-}
-.presentation-franchise-card .film-poster {
-  margin: 0;
-  width: 100%;
-  border-radius: 0;
-}
-.presentation-franchise-card .film-poster img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.presentation-franchise-body {
-  display: grid;
-  gap: 2px;
-  padding: 9px 10px;
-}
-.presentation-franchise-body small {
-  color: var(--muted);
-}
-.presentation-people-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 12px;
-}
-.presentation-person-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  color: var(--ink);
-  text-align: center;
-  text-decoration: none;
-}
-.presentation-person-card:hover {
-  border-color: var(--accent);
-}
-.presentation-person-card .person-portrait {
-  margin: 0;
-}
-.presentation-person-body {
-  display: grid;
-  gap: 2px;
-}
-.presentation-person-body small {
-  color: var(--muted);
-}
-
-/* Guided navigation (issue #58): jump pills, prev/next, and the compact/full
-   toggle. Kept inside the normal screen cascade only - the print stylesheet
-   (presentation-print.css) hides this bar and neutralizes full mode entirely
-   so the PDF export always renders every section regardless of live
-   presenter state. */
-.presentation-nav {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 18px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.presentation-nav-jumps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
-.presentation-nav-jumps a {
-  padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  font-size: 12px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.presentation-nav-jumps a:hover {
-  border-color: var(--accent);
-}
-.presentation-nav-jumps a.presentation-jump--active {
-  border-color: var(--accent);
-  background: var(--surface-soft);
-  font-weight: 600;
-}
-.presentation-nav-controls {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-}
-.presentation-nav-arrow {
-  width: 26px;
-  height: 26px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-.presentation-nav-arrow:hover {
-  border-color: var(--accent);
-}
-.presentation-nav-arrow:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-/* Full presentation mode: one section fills the viewport at a time. Screen
-   only - never let this leak into printing. */
-@media screen {
-  body.presentation-mode-full .app-header {
-    display: none;
-  }
-  body.presentation-mode-full [data-presentation-slide] {
-    display: none;
-  }
-  body.presentation-mode-full
-    [data-presentation-slide].presentation-slide--active {
-    display: block;
-    min-height: calc(100vh - 76px);
-  }
-  body.presentation-mode-full .presentation-nav {
-    position: fixed;
-    top: 10px;
-    right: 10px;
-    left: 10px;
-    z-index: 20;
-  }
-  body.presentation-mode-full main {
-    max-width: none;
-    padding-top: 60px;
-  }
-  /* Must match the "hide all, show only .presentation-slide--active" rule's
-     specificity pattern above, or this always-on display:flex would beat
-     display:none for the hero even while some other section is active
-     (equal-specificity rules resolve by source order, not by which one
-     "sounds more specific to the hero"). */
-  body.presentation-mode-full .presentation-hero.presentation-slide--active {
-    display: flex;
-    min-height: calc(100vh - 140px);
-    flex-direction: column;
-    justify-content: center;
-  }
-  body.presentation-mode-full .presentation-hero h1,
-  body.presentation-mode-full .presentation-section > header h2 {
-    font-size: 42px;
-  }
-}
-
-/* Awards ceremony (issue #58): the always-revealed board plus the optional,
-   presenter-local staged reveal (.ceremony-stage). */
-.ceremony-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.ceremony-year-badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-weight: 600;
-}
-.ceremony-board {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
-  gap: 12px;
-}
-/* A plain `display` class rule outranks the UA stylesheet's default
-   `[hidden] { display: none }` (author origin always beats user-agent
-   origin), so toggling the `hidden` property between the board and the
-   ceremony stage needs its own same-origin override here. */
-.ceremony-board[hidden],
-.ceremony-stage[hidden] {
-  display: none;
-}
-.ceremony-category-card {
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.ceremony-winner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.ceremony-winner .film-poster {
-  margin: 0;
-  flex: 0 0 auto;
-}
-.ceremony-winner-body {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-.ceremony-no-winner {
-  margin: 8px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.ceremony-nominee-list {
-  margin: 8px 0 0;
-  padding: 0;
-  color: var(--muted);
-  font-size: 12px;
-  list-style: none;
-}
-.ceremony-nominee-list li {
-  margin-top: 3px;
-}
-.ceremony-nominee-list a {
-  color: inherit;
-}
-.ceremony-stage {
-  padding: 18px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  text-align: center;
-}
-.ceremony-stage-progress {
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.ceremony-stage-category {
-  margin: 0 0 16px;
-}
-.ceremony-stage-nominees {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 12px;
-  margin: 0 0 16px;
-  padding: 0;
-  list-style: none;
-}
-/* Nominees render with the shared .film-card class (full-width "card"
-   poster, title below) so a ceremony's cards match the grid film cards
-   used elsewhere in the app (films.html, person.html) instead of a
-   bespoke small-thumb layout - this rule only adds the left-aligned text
-   .film-card itself doesn't assume. */
-.ceremony-stage-nominee.film-card {
-  text-align: left;
-}
-.ceremony-stage-nominee .film-title {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.ceremony-placement {
-  display: none;
-  font-style: normal;
-}
-/* Any per-nominee detail that would itself give away the consensus outcome
-   before Reveal ranking is used (the joint ceremony's per-archive support
-   breakdown and agreement badge, issue #483) stays hidden alongside
-   .ceremony-placement until the same .ceremony-revealed class appears. */
-.ceremony-revealed-only {
-  display: none;
-}
-.ceremony-stage-slide.ceremony-revealed .ceremony-stage-nominee {
-  order: var(--ceremony-placement);
-}
-.ceremony-stage-slide.ceremony-revealed .ceremony-stage-nominee--winner {
-  border-color: var(--accent);
-  background: var(--surface-soft);
-}
-.ceremony-stage-slide.ceremony-revealed .ceremony-placement {
-  display: inline;
-}
-.ceremony-stage-slide.ceremony-revealed .ceremony-revealed-only {
-  display: block;
-}
-/* Joint ceremony rows-by-person (issue #491, revised #493): each
-   archive's own row stays visible on Reveal ranking (unlike the
-   original #491 design, which swapped it out entirely) and instead
-   sorts in place via the generic .ceremony-stage-nominee/--placement
-   reveal rules above - the same mechanic, just reached by more rows.
-   The cross-archive consensus (.ceremony-stage-by-position below)
-   becomes an *additional* section shown underneath once revealed,
-   not a replacement. Two archives sit side by side as their own
-   bordered box rather than stacked full-width rows - paired with the
-   5-column nominee grid below, that lines up ten posters across the
-   full row: a 5-nominee category fills exactly one row per archive, a
-   10-nominee category needs two. A third (or lone) archive wraps to its
-   own row instead of stretching to the full width, so poster size stays
-   consistent across every box. */
-.ceremony-stage-by-person {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
-  gap: 18px;
-  margin: 0 0 16px;
-  text-align: left;
-}
-.ceremony-stage-person-row {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--page);
-}
-.ceremony-stage-person-name {
-  margin: 0 0 10px;
-  font-size: 14px;
-}
-/* Five columns per archive box - community.js's own rows never stretch
-   to a fixed pixel column count like presentation.js's single-archive
-   ceremony stage does with the base .ceremony-stage-nominees grid above
-   (scoped here so that stays unaffected), they scale with the box.
-   Denser card chrome than the base .film-card, matching the pattern
-   .person-film-grid already uses for a tighter 5-across grid, just
-   sized down further since this grid is half the page width. */
-.ceremony-stage-by-person .ceremony-stage-nominees {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
-}
-.ceremony-stage-by-person .ceremony-stage-nominee {
-  padding: 6px;
-}
-.ceremony-stage-by-person .ceremony-stage-nominee .film-poster--card {
-  width: calc(100% + 12px);
-  margin: -6px -6px 6px;
-}
-.ceremony-stage-by-person .ceremony-stage-nominee .film-title {
-  display: block;
-  font-size: 11px;
-}
-.ceremony-stage-by-person .ceremony-stage-nominee .ceremony-recipient-credit {
-  font-size: 10px;
-}
-.ceremony-stage-consensus-heading {
-  margin: 4px 0 8px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-/* No bare `display` here - .ceremony-stage-by-position also carries
-   .ceremony-revealed-only (display: none by default), and a same-
-   specificity single-class rule here would win on source order and
-   defeat that hiding. The compound selector below only applies once
-   revealed, same as .ceremony-revealed-only's own reveal rule. */
-.ceremony-stage-by-position {
-  gap: 10px;
-  margin: 0 0 16px;
-  text-align: left;
-}
-.ceremony-stage-slide.ceremony-revealed .ceremony-stage-by-position {
-  display: grid;
-}
-.ceremony-stage-position-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--page);
-}
-.ceremony-stage-position-row--winner {
-  border-color: var(--accent);
-  background: var(--surface-soft);
-}
-.ceremony-stage-position-badge {
-  flex: 0 0 auto;
-  font-size: 22px;
-}
-.ceremony-stage-position-body {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-  text-align: left;
-}
-.ceremony-recipient-credit {
-  display: block;
-  color: var(--muted);
-}
-.community-visual-monogram {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-weight: 700;
-}
-.ceremony-stage-empty {
-  margin: 0 0 16px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.ceremony-stage-controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  margin-top: 18px;
-  padding: 8px 12px;
-  border-radius: 999px;
-  background: var(--surface-soft);
-  width: fit-content;
-  margin-left: auto;
-  margin-right: auto;
-}
-.ceremony-stage-controls button {
-  padding: 7px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.ceremony-stage-controls button[data-ceremony-reveal] {
-  border-color: var(--gold);
-  background: color-mix(in srgb, var(--gold) 15%, var(--surface));
-  color: var(--gold-ink);
-  font-weight: bold;
-}
-.ceremony-stage-controls button:hover:not(:disabled) {
-  border-color: var(--accent);
-  transform: translateY(-1px);
-}
-.ceremony-stage-controls button:disabled {
-  cursor: default;
-  opacity: 0.4;
-}
-
-/* Presentation packs (issue #59): a scoped pack's back-to-archive link and
-   the whole-archive view's scope picker (search + year-recap quick-picks). */
-.presentation-back-link {
-  display: inline-block;
-  margin-bottom: 10px;
-  color: var(--muted);
-  font-size: 13px;
-  text-decoration: none;
-}
-.presentation-back-link:hover {
-  color: var(--accent-dark);
-}
-.presentation-scope-picker {
-  position: relative;
-  max-width: 420px;
-  margin: 22px auto 0;
-  text-align: left;
-}
-.presentation-scope-picker label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.presentation-scope-picker input[type="search"] {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-}
-.presentation-scope-results {
-  position: absolute;
-  right: 0;
-  left: 0;
-  z-index: 6;
-  overflow: hidden;
-  margin-top: 4px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.presentation-scope-results a {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 10px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.presentation-scope-results a:hover {
-  background: var(--surface-soft);
-}
-.presentation-scope-results a span {
-  color: var(--muted);
-  font-size: 11px;
-}
-.presentation-scope-empty {
-  margin: 0;
-  padding: 8px 10px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.presentation-scope-recap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.presentation-scope-recap a {
-  padding: 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.presentation-scope-recap a:hover {
-  border-color: var(--accent);
-}
-
-/* Watched-year recap poster export dialog (issue #894). */
-dialog.presentation-poster-dialog {
-  width: min(680px, calc(100vw - 32px));
-  max-width: 680px;
-  max-height: 90vh;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--ink);
-  overflow-y: auto;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.4);
-}
-dialog.presentation-poster-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px);
-}
-.presentation-poster-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--line);
-}
-.presentation-poster-modal-header h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.presentation-poster-modal-close {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-.presentation-poster-modal-close:hover {
-  background: var(--surface-soft);
-  color: var(--ink);
-}
-.presentation-poster-modal-body {
-  padding: 16px 20px;
-}
-.presentation-poster-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.presentation-poster-badge {
-  display: inline-block;
-  align-self: flex-start;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 12px;
-}
-.presentation-poster-privacy-note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-.presentation-poster-preview-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-  padding: 16px;
-  border-radius: 6px;
-  background: #090a0e;
-  border: 1px solid var(--line);
-}
-.presentation-poster-preview-img {
-  display: block;
-  max-width: 100%;
-  max-height: 54vh;
-  object-fit: contain;
-  border-radius: 4px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
-}
-.presentation-poster-loading,
-.presentation-poster-error {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-.presentation-poster-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--line);
 }
 
 /* Community -------------------------------------------------------------- */
@@ -14600,1109 +13880,6 @@ dialog.presentation-poster-dialog::backdrop {
   margin-inline-start: 6px;
 }
 
-/* Fixed-collection trophies use typography rather than generated artwork. */
-.trophy-cabinet {
-  margin: 2rem 0;
-}
-.trophy-cabinet > header p {
-  color: var(--muted);
-}
-/* Trophy Cabinet Header and Empty State */
-.trophy-cabinet-header,
-.trophy-progress-header {
-  margin-bottom: 1.25rem;
-}
-.trophy-cabinet-title-row,
-.trophy-progress-title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-.trophy-cabinet-counter,
-.trophy-progress-counter {
-  font-size: 0.9rem;
-  color: var(--muted);
-  font-weight: 600;
-}
-.trophy-cabinet-empty {
-  padding: 2.5rem 1.5rem;
-  text-align: center;
-  border: 1.5px dashed var(--line);
-  border-radius: 14px;
-  background: var(--surface-soft);
-  margin-bottom: 2.5rem;
-}
-.trophy-empty-emblem {
-  font-size: 2.5rem;
-  line-height: 1;
-  margin-bottom: 0.75rem;
-}
-.trophy-cabinet-empty h3 {
-  margin: 0 0 0.5rem;
-  font-family: var(--heading-font);
-  font-size: 1.3rem;
-  color: var(--ink);
-}
-.trophy-cabinet-empty p {
-  max-width: 480px;
-  margin: 0 auto;
-  color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-
-/* Acquired Trophy Showcase */
-.trophy-cabinet-group {
-  margin-bottom: 2.5rem;
-}
-.trophy-cabinet-group-title {
-  margin: 0 0 0.85rem;
-  font-family: var(--heading-font);
-  font-size: 1.15rem;
-  color: var(--ink);
-}
-.acquired-trophy-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 0.85rem;
-}
-.acquired-trophy-card {
-  padding: 0.85rem 1rem;
-  border: 1.5px solid var(--gold);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(212, 175, 55, 0.08);
-}
-.acquired-trophy-header {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-}
-.acquired-trophy-emblem {
-  position: relative;
-  display: flex;
-  width: 68px;
-  height: 68px;
-  box-sizing: border-box;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
-    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
-    0 6px 14px rgba(0, 0, 0, 0.65);
-  flex-shrink: 0;
-  transition:
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.22s ease;
-  overflow: hidden;
-}
-.acquired-trophy-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1.2px dashed rgba(255, 255, 255, 0.28);
-  pointer-events: none;
-}
-.acquired-trophy-card.tier-essentialist .acquired-trophy-emblem,
-.acquired-trophy-emblem.tier-essentialist {
-  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
-  color: #fce7cf;
-  border-color: rgba(255, 255, 255, 0.3);
-}
-.acquired-trophy-card.tier-completionist .acquired-trophy-emblem,
-.acquired-trophy-emblem.tier-completionist {
-  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.acquired-trophy-card.tier-sycophant .acquired-trophy-emblem,
-.acquired-trophy-emblem.tier-sycophant {
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.acquired-trophy-emblem span {
-  position: relative;
-  z-index: 1;
-  font: bold 1.25rem var(--heading-font);
-  line-height: 1;
-  letter-spacing: 0.04em;
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.45),
-    1px 1.5px 0 rgba(35, 18, 5, 0.8),
-    2px 2px 4px rgba(0, 0, 0, 0.65);
-}
-.acquired-trophy-card.tier-completionist .acquired-trophy-emblem span,
-.acquired-trophy-emblem.tier-completionist span {
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.55),
-    1px 1.5px 0 rgba(30, 40, 55, 0.8),
-    2px 2px 4px rgba(0, 0, 0, 0.65);
-}
-.acquired-trophy-card.tier-essentialist .acquired-trophy-emblem span,
-.acquired-trophy-emblem.tier-essentialist span {
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.45),
-    1px 1.5px 0 rgba(40, 15, 0, 0.8),
-    2px 2px 4px rgba(0, 0, 0, 0.65);
-}
-.acquired-trophy-emblem small {
-  position: relative;
-  z-index: 1;
-  font-size: 0.52rem;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  text-shadow:
-    -0.5px -0.5px 0 rgba(255, 255, 255, 0.35),
-    0.5px 0.5px 1px rgba(0, 0, 0, 0.6);
-}
-.acquired-trophy-card:hover .acquired-trophy-emblem {
-  transform: scale(1.05);
-}
-.acquired-trophy-emblem.has-minted-medal {
-  width: 68px;
-  height: 68px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-.acquired-trophy-emblem.has-minted-medal::before,
-.acquired-trophy-emblem.has-minted-medal span,
-.acquired-trophy-emblem.has-minted-medal small {
-  display: none;
-}
-.acquired-trophy-emblem .trophy-medal-canvas {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: block;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
-  transition:
-    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
-    filter 0.22s ease;
-}
-.acquired-trophy-card:hover .trophy-medal-canvas {
-  transform: scale(1.05);
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.8));
-}
-.acquired-trophy-meta {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-.acquired-title {
-  margin: 0;
-  font-size: 1.1rem;
-  font-family: var(--heading-font);
-  line-height: 1.2;
-}
-.acquired-trophy-tiers {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.3rem;
-  padding-top: 0.4rem;
-  border-top: 1px solid var(--line);
-}
-.acquired-tier-pill {
-  font-size: 0.72rem;
-  padding: 0.15rem 0.5rem;
-  border-radius: 9999px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-.acquired-tier-pill.is-earned {
-  border-color: var(--gold);
-  color: var(--ink);
-  background: rgba(212, 175, 55, 0.06);
-  font-weight: 600;
-}
-
-/* Trophy Progress Section & Compact Cards */
-.trophy-progress-section {
-  margin-top: 2rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--line);
-}
-.trophy-kind-filters {
-  margin-bottom: 1.25rem;
-}
-.compact-trophy-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 1rem;
-}
-.compact-trophy-card,
-.compact-trophy-card.collection-trophy,
-.compact-trophy-card.progress-trophy {
-  padding: 0.9rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  display: flex !important;
-  flex-direction: column !important;
-  grid-template-columns: none !important;
-  gap: 0.75rem;
-  box-shadow: var(--shadow);
-  width: 100%;
-  box-sizing: border-box;
-}
-/* The kind filter hides cards with `hidden`, which the forced flex display above would otherwise override. */
-.compact-trophy-card[hidden] {
-  display: none !important;
-}
-.compact-trophy-header {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  width: 100%;
-}
-.compact-trophy-emblem {
-  position: relative;
-  display: flex;
-  width: 44px;
-  height: 44px;
-  box-sizing: border-box;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
-  background: linear-gradient(135deg, #2a3240 0%, #151a22 100%);
-  color: #cbd5e1;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.15),
-    inset 0 0 0 3px rgba(0, 0, 0, 0.3),
-    0 3px 8px rgba(0, 0, 0, 0.5);
-  flex-shrink: 0;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  overflow: hidden;
-}
-.compact-trophy-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.22);
-  pointer-events: none;
-}
-.compact-trophy-emblem.tier-essentialist {
-  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
-  color: #fce7cf;
-  border-color: rgba(255, 255, 255, 0.28);
-}
-.compact-trophy-emblem.tier-completionist {
-  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.32);
-}
-.compact-trophy-emblem.tier-sycophant {
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.compact-trophy-emblem span {
-  position: relative;
-  z-index: 1;
-  font: bold 0.95rem var(--heading-font);
-  line-height: 1;
-  letter-spacing: 0.03em;
-  text-shadow:
-    -0.5px -0.5px 0 rgba(255, 255, 255, 0.35),
-    1px 1px 1px rgba(0, 0, 0, 0.7);
-}
-.compact-trophy-emblem.is-long-emblem span {
-  font-size: 0.72rem;
-}
-.compact-trophy-emblem small {
-  position: relative;
-  z-index: 1;
-  font-size: 0.45rem;
-  letter-spacing: 0.05em;
-  color: rgba(255, 255, 255, 0.65);
-}
-.compact-trophy-card:hover .compact-trophy-emblem {
-  transform: scale(1.04);
-}
-.compact-trophy-emblem.has-minted-medal {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-.compact-trophy-emblem.has-minted-medal::before,
-.compact-trophy-emblem.has-minted-medal span,
-.compact-trophy-emblem.has-minted-medal small {
-  display: none;
-}
-.compact-trophy-emblem .trophy-medal-canvas {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: block;
-  filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.5));
-}
-.person-trophy-widget-emblem.has-minted-medal {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-.person-trophy-widget-emblem.has-minted-medal::before,
-.person-trophy-widget-emblem.has-minted-medal span,
-.person-trophy-widget-emblem.has-minted-medal small {
-  display: none;
-}
-.person-trophy-widget-emblem .trophy-medal-canvas {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: block;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.6));
-}
-.trophy-banner-emblem.has-minted-medal {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  border: none;
-  background: transparent;
-  padding: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-.trophy-banner-emblem.has-minted-medal::before,
-.trophy-banner-emblem.has-minted-medal span,
-.trophy-banner-emblem.has-minted-medal small {
-  display: none;
-}
-.trophy-banner-emblem .trophy-medal-canvas {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  display: block;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6));
-}
-.compact-trophy-info {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-}
-.compact-trophy-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.compact-trophy-title {
-  margin: 0;
-  font-size: 1.05rem;
-  font-family: var(--heading-font);
-  line-height: 1.2;
-}
-.compact-trophy-kind-pill {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 0.1rem 0.45rem;
-  border-radius: 9999px;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.compact-trophy-status-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 0.6rem;
-  font-size: 0.75rem;
-  line-height: 1.25;
-}
-.compact-trophy-status {
-  font-weight: 600;
-  color: var(--accent);
-}
-.compact-trophy-next {
-  color: var(--muted);
-}
-.compact-trophy-scope {
-  margin: 0.15rem 0 0;
-  font-size: 0.75rem;
-  color: var(--muted);
-  line-height: 1.25;
-}
-.compact-trophy-invitation,
-.compact-tier-caption {
-  display: none;
-}
-.compact-trophy-meter-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--line);
-}
-.compact-trophy-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  width: 100%;
-}
-.compact-tier-step,
-.compact-trophy-card .compact-tier-step.trophy-tier-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.4rem 0.5rem !important;
-  border-radius: 6px;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  box-sizing: border-box;
-  min-width: 0;
-}
-.compact-tier-step.is-earned {
-  border-color: var(--gold);
-  background: rgba(212, 175, 55, 0.06);
-}
-.compact-tier-meta {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 0.25rem;
-}
-.tier-step-badge {
-  font-size: 0.8rem;
-  line-height: 1;
-}
-.compact-tier-meta .tier-step-name {
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-.compact-tier-meta .tier-step-ratio {
-  grid-column: 2;
-  font-size: 0.68rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.compact-tier-progress-bar {
-  width: 100%;
-  height: 4px;
-  accent-color: var(--accent);
-}
-.is-earned .compact-tier-progress-bar {
-  accent-color: var(--gold);
-}
-.compact-tier-scope {
-  font-size: 0.68rem;
-  color: var(--muted);
-  line-height: 1.2;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
-}
-
-/* Exclusive entries group inside compact details */
-.exclusive-tier-group {
-  margin-top: 0.75rem;
-}
-.exclusive-tier-title {
-  margin: 0 0 0.35rem;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--ink);
-}
-.exclusive-tier-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.exclusive-tier-list li {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
-  gap: 0.5rem;
-  align-items: baseline;
-  padding: 0.35rem 0;
-  border-top: 1px solid var(--line);
-  font-size: 0.78rem;
-}
-.trophy-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1rem;
-  align-items: start;
-}
-.collection-trophy:not(.compact-trophy-card) {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: start;
-  gap: 1rem;
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-.collection-trophy.is-earned {
-  border-color: var(--gold);
-}
-.trophy-emblem {
-  position: relative;
-  display: flex;
-  width: 68px;
-  height: 68px;
-  box-sizing: border-box;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
-    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
-    0 6px 14px rgba(0, 0, 0, 0.65);
-  overflow: hidden;
-}
-.trophy-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1.2px dashed rgba(255, 255, 255, 0.28);
-  pointer-events: none;
-}
-.is-earned .trophy-emblem {
-  border-color: rgba(255, 255, 255, 0.45);
-}
-.trophy-emblem span {
-  font: bold 1.4rem var(--heading-font);
-}
-.trophy-emblem small {
-  margin-top: 0.4rem;
-  font-size: 0.65rem;
-  letter-spacing: 0.1em;
-  color: var(--muted);
-}
-.trophy-content {
-  min-width: 0;
-}
-.trophy-status {
-  color: var(--accent);
-  font-size: 0.8rem;
-  font-weight: 700;
-  margin: 0 0 0.4rem;
-}
-.trophy-content h3 {
-  font: bold 1.5rem var(--heading-font);
-  margin: 0;
-}
-.trophy-scope {
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin: 0.4rem 0;
-}
-.trophy-caption {
-  margin: 0.6rem 0 1rem;
-}
-.trophy-progress-label {
-  display: block;
-  font-size: 0.9rem;
-}
-.trophy-content progress {
-  width: 100%;
-  height: 0.65rem;
-  accent-color: var(--accent);
-}
-.trophy-content progress::-webkit-progress-bar {
-  background: var(--line);
-  border-radius: 4px;
-}
-.trophy-content progress::-webkit-progress-value {
-  background: var(--accent);
-  border-radius: 4px;
-}
-.trophy-content progress::-moz-progress-bar {
-  background: var(--accent);
-}
-.trophy-films {
-  grid-column: 1 / -1;
-  min-width: 0;
-}
-.trophy-films summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.trophy-films p {
-  color: var(--muted);
-}
-.trophy-films ul {
-  list-style: none;
-  padding: 0;
-  margin-bottom: 0;
-}
-.trophy-films li {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
-  gap: 0.75rem;
-  align-items: baseline;
-  padding: 0.75rem 0;
-  border-top: 1px solid var(--line);
-}
-.trophy-film-state,
-.trophy-film-year,
-.trophy-film-kind {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.trophy-film-kind {
-  display: block;
-  margin-top: 0.3rem;
-}
-.trophy-films a {
-  color: var(--ink);
-  text-decoration-color: var(--line);
-  text-underline-offset: 3px;
-}
-.trophy-films a:hover {
-  color: var(--accent);
-}
-
-/* Three-tier collection trophies (issue #1009) */
-.collection-trophy-banner {
-  margin: 1.5rem 0 2rem;
-  padding: 1.25rem 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-.trophy-banner-header {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-  margin-bottom: 1.25rem;
-}
-.trophy-banner-emblem {
-  position: relative;
-  display: flex;
-  width: 56px;
-  height: 56px;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
-    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
-    0 6px 14px rgba(0, 0, 0, 0.65);
-  font: bold 1.15rem var(--heading-font);
-  letter-spacing: 0.04em;
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.45),
-    1px 1.5px 0 rgba(35, 18, 5, 0.8),
-    2px 2px 4px rgba(0, 0, 0, 0.65);
-  flex-shrink: 0;
-  overflow: hidden;
-}
-.trophy-banner-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1.2px dashed rgba(255, 255, 255, 0.28);
-  pointer-events: none;
-}
-.trophy-banner-emblem.tier-essentialist {
-  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
-  color: #fce7cf;
-  border-color: rgba(255, 255, 255, 0.3);
-}
-.trophy-banner-emblem.tier-completionist {
-  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.trophy-banner-emblem.tier-sycophant {
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.trophy-banner-titles {
-  min-width: 0;
-}
-.trophy-banner-eyebrow {
-  display: block;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  color: var(--accent);
-  margin-bottom: 0.2rem;
-}
-.trophy-banner-title {
-  font: bold 1.35rem var(--heading-font);
-  margin: 0;
-  color: var(--ink);
-}
-.trophy-banner-caption {
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin: 0.25rem 0 0;
-}
-.trophy-tier-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-}
-.trophy-tier-step {
-  padding: 0.75rem 1rem;
-  border-radius: 10px;
-  background: var(--surface-soft);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.trophy-tier-step.is-earned {
-  border-color: var(--gold);
-  background: rgba(212, 175, 55, 0.05);
-}
-.tier-step-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-.tier-step-badge {
-  font-size: 1.15rem;
-}
-.tier-step-name {
-  font-size: 0.85rem;
-  font-weight: 700;
-  flex: 1;
-}
-.tier-step-ratio {
-  font-size: 0.8rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.tier-step-progress {
-  width: 100%;
-  height: 6px;
-  accent-color: var(--accent);
-}
-.is-earned .tier-step-progress {
-  accent-color: var(--gold);
-}
-.trophy-header-row {
-  display: flex;
-  gap: 1.25rem;
-  align-items: center;
-  margin-bottom: 1.25rem;
-  grid-column: 1 / -1;
-}
-.trophy-entity-link {
-  color: var(--ink);
-  text-decoration: none;
-}
-.trophy-entity-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-.trophy-tier-progression {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  grid-column: 1 / -1;
-}
-.trophy-tier-card {
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface-soft);
-}
-.trophy-tier-card.is-earned {
-  border-color: var(--gold);
-  background: rgba(212, 175, 55, 0.04);
-}
-.tier-card-header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
-.tier-badge {
-  font-size: 1.4rem;
-}
-.tier-card-title-wrap {
-  flex: 1;
-  min-width: 0;
-}
-.tier-card-title-wrap h4 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-.persona-highlight {
-  color: var(--accent);
-}
-.tier-scope-text {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-.tier-status-pill {
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.2rem 0.6rem;
-  border-radius: 20px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-.is-earned .tier-status-pill {
-  border-color: var(--gold);
-  color: var(--gold);
-  background: rgba(212, 175, 55, 0.1);
-}
-.tier-progress-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0.6rem 0 0.8rem;
-}
-.guide-tag {
-  display: inline-block;
-  padding: 0.12rem 0.45rem;
-  border: 1px solid var(--line);
-  border-radius: 9999px;
-  color: var(--muted);
-  font-size: 0.68rem;
-  font-weight: 500;
-  line-height: 1.2;
-  vertical-align: middle;
-  white-space: nowrap;
-}
-.guide-tag.is-essential {
-  border-color: var(--accent);
-  color: var(--ink);
-  font-weight: 700;
-}
-.film-guide {
-  color: var(--muted);
-}
-.film-guide-cell {
-  text-align: center;
-  white-space: nowrap;
-  width: 1%;
-}
-
-/* Compact vertical trophy widget in person header actions column */
-.person-trophy-widget {
-  width: 230px;
-  max-width: 100%;
-  padding: 0.85rem 1rem;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-top: 0.25rem;
-  box-sizing: border-box;
-}
-.person-trophy-widget-header {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.person-trophy-widget-emblem {
-  position: relative;
-  display: flex;
-  width: 52px;
-  height: 52px;
-  box-sizing: border-box;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.35);
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.22),
-    inset 0 0 0 4px rgba(0, 0, 0, 0.25),
-    0 4px 12px rgba(0, 0, 0, 0.6);
-  font: bold 1.05rem var(--heading-font);
-  letter-spacing: 0.04em;
-  text-shadow:
-    -1px -1px 0 rgba(255, 255, 255, 0.45),
-    1px 1.5px 0 rgba(35, 18, 5, 0.8),
-    2px 2px 4px rgba(0, 0, 0, 0.65);
-  flex-shrink: 0;
-  overflow: hidden;
-}
-.person-trophy-widget-emblem::before {
-  content: "";
-  position: absolute;
-  inset: 4px;
-  border-radius: 50%;
-  border: 1.2px dashed rgba(255, 255, 255, 0.28);
-  pointer-events: none;
-}
-.person-trophy-widget-emblem.tier-essentialist {
-  background: linear-gradient(135deg, #a65e2b 0%, #663412 100%);
-  color: #fce7cf;
-  border-color: rgba(255, 255, 255, 0.3);
-}
-.person-trophy-widget-emblem.tier-completionist {
-  background: linear-gradient(135deg, #b8c4d2 0%, #818e9e 100%);
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.person-trophy-widget-emblem.tier-sycophant {
-  background: linear-gradient(135deg, #caa232 0%, #8c6710 100%);
-  color: #fef08a;
-  border-color: rgba(255, 255, 255, 0.35);
-}
-.person-trophy-widget-titles {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-}
-.person-trophy-widget-eyebrow {
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-weight: 700;
-  color: var(--accent);
-}
-.person-trophy-widget-status {
-  font-size: 0.88rem;
-  font-family: var(--heading-font);
-  color: var(--ink);
-  line-height: 1.2;
-}
-.person-trophy-widget-caption {
-  font-size: 0.72rem;
-  color: var(--muted);
-  line-height: 1.25;
-}
-.person-trophy-widget-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--line);
-}
-.person-trophy-widget-step {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.person-trophy-step-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-}
-.person-trophy-step-name {
-  font-size: 0.75rem;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.person-trophy-step-badge {
-  font-size: 0.8rem;
-  line-height: 1;
-}
-.person-trophy-step-ratio {
-  font-size: 0.72rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.person-trophy-step-bar {
-  width: 100%;
-  height: 4px;
-  accent-color: var(--accent);
-}
-.person-trophy-widget-step.is-earned .person-trophy-step-bar {
-  accent-color: var(--gold);
-}
-.persona-trophy-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  padding: 0.2rem 0.6rem;
-  border-radius: 12px;
-  background: var(--surface);
-  border: 1px solid var(--gold);
-  color: var(--ink);
-}
-.user-trophy-badge-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 1rem;
-  margin-top: 1rem;
-}
-.user-trophy-card {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.85rem 1rem;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-.user-trophy-badge {
-  font-size: 1.5rem;
-}
-.user-trophy-info {
-  display: flex;
-  flex-direction: column;
-}
-.user-trophy-info strong {
-  font-size: 0.95rem;
-}
-.user-trophy-info span {
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
 /* Rankings hub (issue #652, #1015) */
 .rankings-section {
   margin-bottom: 28px;
@@ -15858,6 +14035,10 @@ dialog.presentation-poster-dialog::backdrop {
 }
 .rankings-legend-dot.is-in-progress {
   background: #e65100;
+}
+.rankings-legend-dot.is-not-started {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--muted);
 }
 .rankings-legend-dot.is-empty {
   background: var(--muted);
@@ -16671,901 +14852,18 @@ dialog.presentation-poster-dialog::backdrop {
   color: var(--muted);
   font-size: 12px;
 }
-.award-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 16px;
-  margin: 24px 0;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+.award-matrix-section {
+  margin: 24px 0 32px;
 }
-.award-picker label {
-  display: grid;
-  gap: 8px;
-}
-.award-picker select {
-  max-width: 100%;
-  padding: 10px;
+.award-matrix-section > p {
+  color: var(--muted);
+  font-size: 13px;
 }
 .award-page-body .build-collections {
   margin-bottom: 32px;
 }
 .award-page-body .build-collection-card-visual {
   min-height: 180px;
-}
-
-/* ==========================================================================
-   User Profile Page (Letterboxd-style, issue #982)
-   ========================================================================== */
-
-.user-profile-page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 32px 20px 80px;
-}
-
-.user-profile-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface-soft);
-}
-
-.user-profile-header-main {
-  display: flex;
-  gap: 24px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.user-profile-avatar {
-  display: grid;
-  flex: 0 0 96px;
-  width: 96px;
-  height: 96px;
-  overflow: hidden;
-  place-items: center;
-  border-radius: 50%;
-  background: linear-gradient(145deg, var(--accent), var(--accent-dark));
-  color: #fff;
-  font-family: var(--heading-font);
-  font-size: 38px;
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-}
-
-.user-profile-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-profile-identity {
-  display: flex;
-  flex: 1 1 320px;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.user-profile-badges {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.user-profile-name {
-  margin: 0;
-  font-size: clamp(28px, 4vw, 44px);
-  line-height: 1.1;
-}
-
-.user-profile-bio {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-.user-profile-actions {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 8px;
-}
-
-.user-profile-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  font-size: 13px;
-}
-
-.user-profile-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 12px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-
-.user-profile-stat-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  text-align: center;
-}
-
-.user-profile-stat-value {
-  color: var(--ink);
-  font-family: var(--heading-font);
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.user-profile-stat-label {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-/* Signature 4 Shelf */
-.user-signature-shelf {
-  margin-top: 28px;
-}
-
-.user-signature-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 14px;
-}
-
-.user-signature-header h2 {
-  margin: 2px 0 0;
-  font-size: 22px;
-}
-
-.user-signature-subtext {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.user-signature-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-}
-
-@media (max-width: 680px) {
-  .user-signature-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-.user-signature-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  transition:
-    transform 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.user-signature-card:hover {
-  transform: translateY(-3px);
-  border-color: var(--accent);
-}
-
-.user-signature-rank-badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 2;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: var(--ink);
-  color: var(--surface);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.user-signature-poster-wrap {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  background: var(--surface-soft);
-}
-
-.user-signature-poster-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-signature-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-}
-
-.user-signature-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.user-signature-title a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.user-signature-title a:hover {
-  color: var(--accent);
-}
-
-.user-signature-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-/* Tabs */
-.user-profile-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 28px 0 20px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.user-tab-pill {
-  padding: 7px 18px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.user-tab-pill:hover {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-}
-
-.user-tab-pill.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-  color: var(--accent-dark);
-  font-weight: 700;
-}
-
-.user-tab-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.user-overview-section {
-  margin-top: 16px;
-}
-
-.user-section-title-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: 14px;
-}
-
-.user-section-title-row h2,
-.user-section-title-row h3 {
-  margin: 2px 0 0;
-  font-size: 20px;
-}
-
-.user-card-scroll-row {
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  padding-bottom: 12px;
-  scroll-snap-type: x mandatory;
-}
-
-.user-card-scroll-row > * {
-  flex: 0 0 170px;
-  scroll-snap-align: start;
-}
-
-/* Ceremonies */
-.user-ceremonies-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.user-ceremony-timeline-card {
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-}
-
-.user-ceremony-header-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.user-ceremony-header-row h3 {
-  margin: 2px 0 0;
-  font-size: 18px;
-}
-
-.user-ceremony-stats-pill {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.user-ceremony-spotlight {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  margin-bottom: 16px;
-  padding: 14px;
-  border-radius: 8px;
-  background: var(--surface-soft);
-}
-
-.user-ceremony-spotlight-poster {
-  flex-shrink: 0;
-  width: 72px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 4px;
-}
-
-.user-ceremony-spotlight-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-award-crown {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.user-ceremony-spotlight-content h4 {
-  margin: 4px 0 2px;
-  font-size: 16px;
-}
-
-.user-ceremony-spotlight-content p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.user-ceremony-winners-list h5 {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 12px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.user-ceremony-awards-compact-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 8px;
-}
-
-.user-award-mini-row {
-  display: flex;
-  gap: 6px;
-  align-items: baseline;
-  font-size: 13px;
-}
-
-.user-award-category {
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.user-award-winner-title a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.user-award-winner-title a:hover {
-  color: var(--accent);
-}
-
-.user-ceremony-winner-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-}
-
-.user-winner-highlight-card {
-  display: flex;
-  gap: 14px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-.user-winner-poster {
-  flex-shrink: 0;
-  width: 60px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 4px;
-}
-
-.user-winner-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-winner-details {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 13px;
-}
-
-.user-winner-details h3 {
-  margin: 2px 0 0;
-  font-size: 14px;
-}
-
-/* Diary */
-.user-diary-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.user-diary-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.user-diary-poster {
-  flex-shrink: 0;
-  width: 32px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 3px;
-}
-
-.user-diary-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-diary-info {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-}
-
-.user-diary-platform {
-  padding: 1px 6px;
-  border-radius: 3px;
-  background: var(--surface-soft);
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.user-diary-date {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-/* Toolbar & Filters */
-.user-films-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.user-films-search-box input {
-  width: 100%;
-  max-width: 480px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 14px;
-}
-
-.user-films-filters-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-}
-
-.user-select-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.user-select-filter select {
-  padding: 5px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.user-results-count {
-  margin: 0 0 12px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* Grid & Cards */
-.user-films-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-  gap: 16px;
-}
-
-.user-film-card {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  transition:
-    transform 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.user-film-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
-}
-
-.user-film-poster-container {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  background: var(--surface-soft);
-}
-
-.user-film-poster-container img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-film-card-content {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-}
-
-.user-film-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.user-film-title a {
-  color: inherit;
-  text-decoration: none;
-}
-
-.user-film-title a:hover {
-  color: var(--accent);
-}
-
-.user-film-meta {
-  display: flex;
-  gap: 6px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-film-director {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-film-rating-row {
-  margin: 4px 0;
-  font-size: 12px;
-}
-
-.user-film-rating-row--dual {
-  display: flex;
-  justify-content: space-between;
-  gap: 4px;
-  font-size: 11px;
-}
-
-.user-film-rating-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.user-card-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: auto;
-  padding-top: 8px;
-}
-
-.user-card-action-btn {
-  display: inline-flex;
-  flex: 1;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-size: 11px;
-  cursor: pointer;
-  text-align: center;
-  transition: all 0.15s ease;
-}
-
-.user-card-action-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent-dark);
-}
-
-.user-card-action-btn.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-  color: var(--accent-dark);
-  font-weight: 700;
-}
-
-.user-card-action-btn.is-rated {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.user-film-badge {
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.user-film-badge--mutual {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-  color: var(--accent-dark);
-}
-
-.user-film-badge--watched {
-  background: color-mix(in srgb, var(--success) 15%, var(--surface));
-  color: var(--success);
-}
-
-.user-film-badge--unseen {
-  background: var(--surface-soft);
-  color: var(--muted);
-}
-
-/* Watchlist pills */
-.user-watchlist-filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* Rankings */
-.user-rankings-table {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.user-ranking-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.user-ranking-pos {
-  width: 36px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.user-ranking-poster {
-  flex-shrink: 0;
-  width: 36px;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  border-radius: 3px;
-}
-
-.user-ranking-poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.user-ranking-info {
-  flex: 1;
-  min-width: 0;
-}
-
-.user-ranking-info h4 {
-  margin: 0;
-  font-size: 14px;
-}
-
-.user-ranking-info p {
-  margin: 2px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.user-ranking-ratings {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-
-.user-ranking-score-pill {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-size: 11px;
-}
-
-/* Taste Compare */
-.user-compare-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  align-items: center;
-  margin-bottom: 24px;
-  padding: 24px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.user-compare-score-box {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.user-compare-score-circle {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  width: 104px;
-  height: 104px;
-  border: 4px solid var(--accent);
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-
-.user-compare-score-num {
-  color: var(--accent);
-  font-family: var(--heading-font);
-  font-size: 26px;
-  font-weight: 700;
-}
-
-.user-compare-score-lbl {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-}
-
-.user-compare-stat-grid {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 16px;
-  min-width: 250px;
-}
-
-.user-compare-stat-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--surface-soft);
-  text-align: center;
-}
-
-.user-compare-stat-cell strong {
-  font-size: 22px;
-  font-weight: 700;
-}
-
-.user-compare-stat-cell span {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-#filmPage [data-toggle-film-rewatch][aria-busy="true"] {
-  opacity: 1;
 }
 
 /* Friend & Community Activity (issue #983) */

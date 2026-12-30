@@ -256,3 +256,137 @@ window.whenCompleteArchiveNeeded = function (container, callback) {
   targets.forEach((target) => observer.observe(target));
   return () => observer.disconnect();
 };
+
+/**
+ * Creates a lightweight monotonic request-token guard so async page loads
+ * (such as popstate, tab, or filter switches) can discard stale out-of-order responses.
+ * @returns {{next: () => number, isCurrent: (token: number) => boolean, invalidate: () => void}}
+ */
+window.createRequestGuard = function () {
+  let current = 0;
+  return {
+    next() {
+      current += 1;
+      return current;
+    },
+    isCurrent(token) {
+      return token === current;
+    },
+    invalidate() {
+      current += 1;
+    },
+  };
+};
+
+/**
+ * Mounts an anchored popover form editor with viewport-clamped positioning,
+ * toggle/resize/scroll lifecycle cleanup, FormData submit busy-locking,
+ * tier-setter enhancement, and focus management.
+ * @param {Object} options Popover configuration.
+ * @param {HTMLElement} options.container Container element to append the panel to.
+ * @param {HTMLElement} options.anchor Trigger element anchoring the popover.
+ * @param {HTMLElement} options.panel Popover element containing a `<form>`.
+ * @param {string} [options.closeSelector] Selector for the close button inside `panel`.
+ * @param {'left'|'center'} [options.align] Horizontal alignment relative to `anchor`.
+ * @param {(values: Record<string, FormDataEntryValue>, helpers: {close: () => void}) => Promise<void>} options.onSubmit Async submit handler.
+ * @param {() => void} [options.onClose] Optional callback fired when the popover closes.
+ * @param {(panel: HTMLElement) => void} [options.onMount] Optional hook run right before `showPopover()`.
+ * @param {(panel: HTMLElement) => HTMLElement|null} [options.focusTarget] Optional resolver for initial focus target.
+ * @returns {{close: () => void, position: () => void}} Popover lifecycle handles.
+ */
+window.mountAnchoredPopoverEditor = function ({
+  container,
+  anchor,
+  panel,
+  closeSelector,
+  align = "left",
+  onSubmit,
+  onClose,
+  onMount,
+  focusTarget,
+}) {
+  let busy = false;
+  function position() {
+    let bounds = anchor.getBoundingClientRect();
+    let size = panel.getBoundingClientRect();
+    let rawLeft =
+      align === "center"
+        ? bounds.left + bounds.width / 2 - size.width / 2
+        : bounds.left;
+    let left = Math.max(
+      8,
+      Math.min(rawLeft, window.innerWidth - size.width - 8),
+    );
+    let top = bounds.bottom + 6;
+    if (top + size.height > window.innerHeight - 8)
+      top = bounds.top - size.height - 6;
+    panel.style.left = `${left}px`;
+    panel.style.top = `${Math.max(8, top)}px`;
+  }
+  function close() {
+    if (!panel.isConnected) return;
+    try {
+      panel.hidePopover();
+    } catch (_) {}
+    panel.remove();
+    anchor.setAttribute("aria-expanded", "false");
+    window.removeEventListener("resize", position);
+    window.removeEventListener("scroll", position, true);
+    onClose?.();
+    anchor.focus();
+  }
+  if (closeSelector) {
+    panel.querySelector(closeSelector)?.addEventListener("click", close);
+  }
+  panel.addEventListener("toggle", (event) => {
+    if (/** @type {ToggleEvent} */ (event).newState === "closed") close();
+  });
+  let form = /** @type {HTMLFormElement} */ (panel.querySelector("form"));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    let controls = Array.from(panel.querySelectorAll("button, input"));
+    let enabledControls = controls.filter(
+      (control) =>
+        !(/** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled),
+    );
+    let values = Object.fromEntries(new FormData(form).entries());
+    enabledControls.forEach((control) => {
+      /** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled =
+        true;
+    });
+    try {
+      await onSubmit(values, { close });
+    } catch (error) {
+      window.alert?.(error.message || String(error));
+      enabledControls.forEach((control) => {
+        /** @type {HTMLButtonElement|HTMLInputElement} */ (control).disabled =
+          false;
+      });
+    } finally {
+      busy = false;
+    }
+  });
+  container.append(panel);
+  anchor.setAttribute("aria-haspopup", "dialog");
+  anchor.setAttribute("aria-expanded", "true");
+  window.enhanceTierSetters?.(panel);
+  panel
+    .querySelectorAll("[data-tier-setter-tier], [data-tier-setter-mod]")
+    .forEach((button) => {
+      button.setAttribute("tabindex", "0");
+    });
+  onMount?.(panel);
+  panel.showPopover();
+  position();
+  window.addEventListener("resize", position);
+  window.addEventListener("scroll", position, true);
+  let targetEl =
+    focusTarget?.(panel) ||
+    /** @type {HTMLElement|null} */ (
+      panel.querySelector("[data-tier-setter-tier]")
+    );
+  targetEl?.focus();
+  return { close, position };
+};

@@ -1,5 +1,40 @@
 /** @file Renders navigation among neighboring, parent, and child periods with available content. */
 
+const MIN_CINEMA_CENTURY_START = 1800;
+const MIN_CINEMA_DECADE_START = 1870;
+
+function comparePeriodKeys(left, right) {
+  return (
+    Number.parseInt(left, 10) - Number.parseInt(right, 10) ||
+    left.localeCompare(right)
+  );
+}
+
+function centuryChildDecades(key, currentYear) {
+  let centuryStart = Number(String(key || "").replace(/s$/, ""));
+  if (!Number.isFinite(centuryStart)) return [];
+  let maxDecadeStart = Math.floor(currentYear / 10) * 10 + 10;
+  return Array.from({ length: 10 }, (_, digit) => centuryStart + digit * 10)
+    .filter(
+      (decadeStart) =>
+        decadeStart >= MIN_CINEMA_DECADE_START && decadeStart <= maxDecadeStart,
+    )
+    .map((decadeStart) => `${decadeStart}s`);
+}
+
+function navigableCenturyKeys(currentYear = new Date().getFullYear()) {
+  let maxCenturyStart = Math.floor(currentYear / 100) * 100;
+  let centuries = new Set(populatedPeriodKeys("century"));
+  for (
+    let centuryStart = MIN_CINEMA_CENTURY_START;
+    centuryStart <= maxCenturyStart;
+    centuryStart += 100
+  ) {
+    centuries.add(`${centuryStart}s`);
+  }
+  return [...centuries].sort(comparePeriodKeys);
+}
+
 function populatedPeriodKeys(periodType) {
   let group =
     periodType === "year"
@@ -7,7 +42,7 @@ function populatedPeriodKeys(periodType) {
       : periodType === "decade"
         ? "decades"
         : "centuries";
-  let pattern = periodType === "year" ? /^\d{4}(?:\/\d{2})?$/ : /^\d{4}s$/;
+  let pattern = periodType === "year" ? /^\d{4}$/ : /^\d{4}s$/;
   let populated = new Set(
     Object.keys(state.periods?.[group] || {}).filter(
       (period) =>
@@ -32,31 +67,35 @@ function populatedPeriodKeys(periodType) {
   );
   if (periodType === "year")
     Object.values(state.officialResults || {}).forEach((source) => {
-      Object.keys(source.periods || {})
-        .filter((period) => pattern.test(period))
-        .forEach((period) => populated.add(period));
+      Object.entries(source.periods || {}).forEach(([periodKey, period]) => {
+        if (!period.nominations?.length) return;
+        window
+          .officialResultPeriodYears(periodKey)
+          .forEach((year) => populated.add(year));
+      });
     });
-  return [...populated].sort(
-    (left, right) =>
-      Number.parseInt(left, 10) - Number.parseInt(right, 10) ||
-      left.localeCompare(right),
-  );
+  return [...populated].sort(comparePeriodKeys);
 }
 
 /**
- * Renders previous, parent, and next navigation for a populated period.
+ * Renders previous, parent, and next navigation for a period.
  * @param {string} type Period type.
  * @param {string} key Period key.
  * @param {(value:*) => string} [escape] HTML escaper.
+ * @param {number} [currentYear] Reference year used to bound navigable centuries.
  * @returns {string}
  */
 window.renderPeriodNeighborNavigation = function (
   type,
   key,
   escape = window.pageEscape,
+  currentYear = new Date().getFullYear(),
 ) {
   if (type === "alltime") return "";
-  let periods = populatedPeriodKeys(type);
+  let periods =
+    type === "century"
+      ? navigableCenturyKeys(currentYear)
+      : populatedPeriodKeys(type);
   let index = periods.indexOf(key);
   let previous = index > 0 ? periods[index - 1] : "";
   let next = index >= 0 && index < periods.length - 1 ? periods[index + 1] : "";
@@ -83,47 +122,41 @@ window.renderPeriodNeighborNavigation = function (
 };
 
 /**
- * Renders populated child-period links for a period.
+ * Renders child-period links for a period.
  * @param {string} type Period type.
  * @param {string} key Period key.
  * @param {(value:*) => string} [escape] HTML escaper.
+ * @param {number} [currentYear] Reference year used to cap future century decades.
  * @returns {string}
  */
 window.renderPeriodChildNavigation = function (
   type,
   key,
   escape = window.pageEscape,
+  currentYear = new Date().getFullYear(),
 ) {
   if (type === "year") return "";
   let childType =
     type === "decade" ? "year" : type === "century" ? "decade" : "century";
-  // Every plain year in a decade is linked unconditionally (the archive
-  // spans almost every year already, so gating on "has a matched film" was
-  // just friction) - century->decade and alltime->century links stay
-  // populated-only below. Union in populated periods too, not just the
-  // literal 10-year range, since early ceremonies use a split-year key
-  // (e.g. "1927/28") a plain numeric range can't generate on its own.
+  // Decades link every calendar year. Centuries link cinema-era decades
+  // through the next decade, plus any populated decades. All-time links
+  // every navigable century from 1800s onward.
   let children =
     type === "decade"
-      ? [
-          ...new Set([
-            ...Array.from({ length: 10 }, (_, digit) =>
-              String(Number(key.replace(/s$/, "")) + digit),
-            ),
-            ...populatedPeriodKeys(childType).filter(
-              (child) => window.getDecadeKey(String(child).slice(0, 4)) === key,
-            ),
-          ]),
-        ].sort(
-          (left, right) =>
-            Number.parseInt(left, 10) - Number.parseInt(right, 10) ||
-            left.localeCompare(right),
+      ? Array.from({ length: 10 }, (_, digit) =>
+          String(Number(key.replace(/s$/, "")) + digit),
         )
-      : populatedPeriodKeys(childType).filter((child) => {
-          if (type === "century")
-            return window.getCenturyKey(child.replace(/s$/, "")) === key;
-          return true;
-        });
+      : type === "century"
+        ? [
+            ...new Set([
+              ...centuryChildDecades(key, currentYear),
+              ...populatedPeriodKeys(childType).filter(
+                (child) =>
+                  window.getCenturyKey(child.replace(/s$/, "")) === key,
+              ),
+            ]),
+          ].sort(comparePeriodKeys)
+        : navigableCenturyKeys(currentYear);
   if (!children.length) return "";
   let links = children
     .map(

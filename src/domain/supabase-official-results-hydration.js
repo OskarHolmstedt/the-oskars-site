@@ -273,8 +273,8 @@
 
   /**
    * Same contract as hydrateOfficialResultsFromSupabase(), scoped to one
-   * period key across every source (issue #633) - all period.html's year
-   * view reads. Every live source is still replaced.
+   * calendar year across every source, including every ceremony spanning it.
+   * Every live source is still replaced.
    * @param {string} periodKey
    * @returns {Promise<boolean>} Whether state.officialResults was updated with live data.
    */

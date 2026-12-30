@@ -100,10 +100,11 @@
     if (!ready) throw new Error("Supabase not configured.");
     let trimmed = String(query || "").trim();
     if (!trimmed) return [];
+    let escaped = trimmed.replace(/[\\%_]/g, (ch) => `\\${ch}`);
     let { data, error } = await ready.client
       .from("people")
       .select("id, name")
-      .ilike("name", `%${trimmed}%`)
+      .ilike("name", `%${escaped}%`)
       .order("name")
       .limit(20);
     if (error) throw error;
@@ -201,7 +202,7 @@
 
   /**
    * Loads the signed-in user's archive for a chosen set of films,
-   * shaped as a hydration `source` for buildLegacyStateFromSupabaseHydration():
+   * shaped as a hydration `source` for projectSupabaseArchiveState():
    * their watched and watchlist rows, real ranks (read_ranking_positions),
    * every personal nomination on them, and their shared-catalog rows, plus
    * the franchise catalog for membership chains. Reads are chunked, so a long
@@ -423,9 +424,11 @@
       let cached = window.readCachedSupabaseFilmDetail?.(userId, filmId);
       if (cached) return cached;
     }
-    if (filmDetailInFlight.has(filmId)) {
-      return filmDetailInFlight.get(filmId);
+    let inFlightKey = `${userId || ""}:${filmId}`;
+    if (filmDetailInFlight.has(inFlightKey)) {
+      return filmDetailInFlight.get(inFlightKey);
     }
+    let isCurrent = window.supabaseWorkspaceContext.beginWorkspaceMutation();
     let promise = (async () => {
       let ready = await window.ensureSupabaseClient();
       if (!ready) throw new Error("Supabase not configured.");
@@ -524,14 +527,15 @@
         ownProjects: [],
         profile: null,
       };
+      window.supabaseWorkspaceContext.assertCurrentWorkspaceMutation(isCurrent);
       if (userId) {
         window.writeCachedSupabaseFilmDetail?.(userId, filmId, payload);
       }
       return payload;
     })().finally(() => {
-      filmDetailInFlight.delete(filmId);
+      filmDetailInFlight.delete(inFlightKey);
     });
-    filmDetailInFlight.set(filmId, promise);
+    filmDetailInFlight.set(inFlightKey, promise);
     return promise;
   };
 
@@ -729,7 +733,7 @@
   /**
    * Loads the full shared franchise catalog (id/name/parent_id only) - the
    * small, shared/objective table `buildSupabaseFranchiseChains()`
-   * (src/domain/supabase-legacy-hydration.js) needs to resolve a single
+   * (src/domain/supabase-record-projection.js) needs to resolve a single
    * film's franchise ancestor chain outside the bulk hydration pass.
    * @returns {Promise<Object[]>}
    */

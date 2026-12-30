@@ -191,9 +191,12 @@
 
   function watchedRecords(state) {
     let records = Object.values(state?.filmsById || {});
+    let seenIds = new Set(records.map((record) => record?.id).filter(Boolean));
     (state?.watchedFilms || state?.watchedOther || []).forEach((film) => {
-      if (film?.id && !records.some((record) => record.id === film.id))
+      if (film?.id && !seenIds.has(film.id)) {
+        seenIds.add(film.id);
         records.push(film);
+      }
     });
     return records;
   }
@@ -239,8 +242,30 @@
     return null;
   }
 
+  /**
+   * Renders individual calendar-year links for an official ceremony.
+   * @param {string} periodKey Original ceremony period key.
+   * @param {(value:*) => string} [escape] HTML escaper.
+   * @returns {string} Linked calendar years.
+   */
+  window.renderOfficialPeriodYearLinks = function (
+    periodKey,
+    escape = window.pageEscape,
+  ) {
+    return window.formatDisplayListHtml(
+      window
+        .officialResultPeriodYears(periodKey)
+        .map(
+          (year) =>
+            `<a class="period-link" href="${escape(`${window.periodPageUrl("year", year)}&view=official`)}">${escape(year)}</a>`,
+        ),
+      escape,
+    );
+  };
+
   function candidateHref(periodKey) {
-    return `${window.periodPageUrl("year", periodKey)}&view=official`;
+    let [year] = window.officialResultPeriodYears(periodKey);
+    return `${window.periodPageUrl("year", year)}&view=official`;
   }
 
   function completionGroup(films, sourceId) {

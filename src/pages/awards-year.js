@@ -29,6 +29,11 @@
  * Annual and collection pools use title order; inherited period pools use
  * chronological subceremony solitaire stacks ordered by source placement.
  *
+ * On annual and period ballots, Finish category first reviews the category
+ * against the film ranking and the smaller ceremonies with
+ * ballotCategoryFindings() (src/domain/merge-check.js). Notes are guidance:
+ * the owner can finish anyway.
+ *
  * Also drops tie support (two nominees sharing one placement) - confirmed
  * by reading the previous implementation in full that this page never sets
  * planNominationInsertion's `tie` option; that branch belongs to a
@@ -94,7 +99,13 @@
   let hasShortlist = !isCollection && !isPeriod;
   let shortlist = []; // Nomination-shaped films that almost made a category.
   let savingExclusions = false;
+  // Finish category first reviews the category against the ranking and, on
+  // period ballots, the smaller ceremonies (src/domain/merge-check.js).
+  let finishChecking = null; // category whose review is being prepared
+  let finishReview = null; // { category, signature, findings?, error? }
+  let ballotFilmLinks = new Map(); // film id -> { directors, franchiseIds }
   const SOLITAIRE_VISIBLE_LIMIT = 6;
+  const FINISH_LEFT_OUT_LIMIT = 5;
 
   let CAPACITIES =
     isPeriod && periodContext
@@ -170,6 +181,278 @@
     ).sort(compareFilmTitles);
   }
 
+  function recipientNames(nomination) {
+    return (nomination?.personal_nomination_recipients || [])
+      .map((row) => row.recipient_name)
+      .filter(Boolean);
+  }
+
+  function isFilmLevelCategory(category) {
+    return window.isRankingGuidedCategory
+      ? window.isRankingGuidedCategory(category)
+      : [
+          "Best Picture",
+          "Best Animated Picture",
+          "Best International Picture",
+        ].includes(category);
+  }
+
+  function normalizedRecipientIds(nomination) {
+    return recipientNames(nomination)
+      .map((name) =>
+        window.normalizePersonName
+          ? window.normalizePersonName(name)
+          : String(name || "")
+              .trim()
+              .toLowerCase(),
+      )
+      .filter(Boolean);
+  }
+
+  function nominationSignature(nominations) {
+    return nominations
+      .map((nomination) => `${nomination.id}:${nomination.placement}`)
+      .join(",");
+  }
+
+  function filmRank(filmId) {
+    return personalFilmContext.get(filmId)?.rank || 0;
+  }
+
+  // Directors and franchise links feed the merge rules' auteur and franchise
+  // exceptions; only period ballots compare against smaller ceremonies.
+  async function filmLinksFor(filmIds) {
+    let missing = [...new Set(filmIds)].filter(
+      (id) => id && !ballotFilmLinks.has(id),
+    );
+    if (missing.length) {
+      let loaded = await window.loadSupabaseBallotFilmLinks(missing);
+      missing.forEach((id) =>
+        ballotFilmLinks.set(
+          id,
+          loaded.get(id) || { directors: [], franchiseIds: [] },
+        ),
+      );
+    }
+    return ballotFilmLinks;
+  }
+
+  async function finishFindings(entry) {
+    let category = entry.category;
+    let nominations = entry.nominations.map((nomination) => ({
+      key: isPeriod
+        ? window.periodBallotNominationKey(category, nomination)
+        : nomination.film_id,
+      filmId: nomination.film_id,
+      title: nomination.films?.title || "",
+      year: nomination.films?.year || "",
+      placement: Number(nomination.placement),
+      rank: filmRank(nomination.film_id),
+      recipients: recipientNames(nomination),
+    }));
+    let sources = [];
+    let candidates;
+    if (isPeriod) {
+      let inherited = (periodSession?.candidates || []).filter(
+        (candidate) => candidate.inheritedCategory === category,
+      );
+      let row = (candidate) => ({
+        key: candidate.candidateKey,
+        filmId: candidate.id,
+        title: candidate.title || "",
+        year: candidate.year || "",
+        rank: filmRank(candidate.id),
+        recipients: recipientNames(candidate.inheritedNomination),
+      });
+      sources = inherited.flatMap((candidate) =>
+        (candidate.sources || []).map((source) => ({
+          ...row(candidate),
+          scope: source.scope,
+          placement: source.placement,
+        })),
+      );
+      candidates = inherited
+        .filter((candidate) => !globallyExcluded.has(candidate.id))
+        .map(row);
+    } else {
+      candidates = yearWatchedFilms()
+        .filter(
+          (film) =>
+            !globallyExcluded.has(film.id) && categoryEligible(film, category),
+        )
+        .map((film) => ({
+          filmId: film.id,
+          title: film.title || "",
+          year: film.year || "",
+          rank: filmRank(film.id),
+        }));
+    }
+    let input = {
+      category,
+      scopeType: isPeriod ? periodContext.scopeType : "years",
+      scopeKey: isPeriod ? periodContext.key : year,
+      nominations,
+      sources,
+      candidates,
+      capacity: capacityFor(category),
+    };
+    let findings = window.ballotCategoryFindings(input);
+    // Directors and franchises only matter when an auteur or franchise
+    // exception could excuse a merge note or a film left out.
+    if (!isPeriod || (!findings.merges.length && !findings.leftOut.length))
+      return findings;
+    let links = await filmLinksFor([
+      ...sources.map((source) => source.filmId),
+      ...candidates.map((candidate) => candidate.filmId),
+      ...nominations.map((nomination) => nomination.filmId),
+    ]);
+    return window.ballotCategoryFindings({ ...input, links });
+  }
+
+  function hasFindings(findings) {
+    return [
+      findings.outOfOrder,
+      findings.leftOut,
+      findings.unranked,
+      findings.merges,
+      findings.reordered,
+      findings.duplicates,
+    ].some((list) => list.length);
+  }
+
+  // Separates performances of one film, as the nominee cards do.
+  function creditedTitle(film) {
+    return film.credit ? `${film.title} · ${film.credit}` : film.title;
+  }
+
+  function finishFindingItems(findings) {
+    let period = ballotLabel;
+    let items = findings.outOfOrder.map((nominee) =>
+      ui(
+        "{title} is placed #{placement}, but your ranking would put it #{expected} (ranked #{rank} in {period}).",
+        { ...nominee, period },
+      ),
+    );
+    let lowest = findings.lowest;
+    findings.leftOut.slice(0, FINISH_LEFT_OUT_LIMIT).forEach((film) =>
+      items.push(
+        ui(
+          "{title} isn't nominated but is ranked #{rank} in {period}, ahead of nominee {lowest} (ranked #{lowestRank}).",
+          {
+            ...film,
+            period,
+            lowest: lowest?.title || "",
+            lowestRank: lowest?.rank || "",
+          },
+        ),
+      ),
+    );
+    let moreLeftOut = findings.leftOut.length - FINISH_LEFT_OUT_LIMIT;
+    if (moreLeftOut > 0)
+      items.push(
+        ui("{count} more films are ranked ahead of {lowest}.", {
+          count: moreLeftOut,
+          lowest: lowest?.title || "",
+        }),
+      );
+    if (findings.unranked.length)
+      items.push(
+        ui(
+          "Not ranked in {period}, so not compared with the ranking: {titles}.",
+          {
+            period,
+            titles: findings.unranked.map((film) => film.title).join(", "),
+          },
+        ),
+      );
+    let listed = (films) =>
+      films
+        .map((film) => `#${film.placement} ${creditedTitle(film)}`)
+        .join(", ");
+    findings.merges.forEach((merge) =>
+      items.push(
+        ui(
+          "{title} (#{placement} in {scope}) isn't nominated, while lower-placed {included} made it.",
+          {
+            title: creditedTitle(merge.missing),
+            placement: merge.missing.placement,
+            scope: merge.scope,
+            included: listed(merge.included),
+          },
+        ),
+      ),
+    );
+    findings.reordered.forEach(({ scope, moved, above, below }) => {
+      let values = {
+        title: creditedTitle(moved),
+        placement: moved.placement,
+        scope,
+        above: listed(above),
+        below: listed(below),
+      };
+      items.push(
+        above.length && below.length
+          ? ui(
+              "{title} (#{placement} in {scope}) is placed above {above} and below {below}, unlike in {scope}.",
+              values,
+            )
+          : above.length
+            ? ui(
+                "{title} (#{placement} in {scope}) is placed above {above}, unlike in {scope}.",
+                values,
+              )
+            : ui(
+                "{title} (#{placement} in {scope}) is placed below {below}, unlike in {scope}.",
+                values,
+              ),
+      );
+    });
+    findings.duplicates.forEach((duplicate) =>
+      items.push(
+        ui(
+          "{person} is nominated twice: #{first} {firstTitle} and #{second} {secondTitle}.",
+          {
+            person: duplicate.person,
+            first: duplicate.first.placement,
+            firstTitle: duplicate.first.title,
+            second: duplicate.second.placement,
+            secondTitle: duplicate.second.title,
+          },
+        ),
+      ),
+    );
+    return items;
+  }
+
+  async function saveCategoryReview(category, status) {
+    if (isCollection)
+      await window.changeSupabaseCollectionBallot(collectionSession, {
+        type: "review",
+        category,
+        status,
+      });
+    else if (isPeriod)
+      await window.setSupabasePeriodAwardReviews(periodSession, {
+        [category]: status,
+      });
+    else await window.setSupabaseAwardReview(year, category, status);
+  }
+
+  function renderFinishReview(category, review) {
+    let items = review.error
+      ? [ui("Couldn't check this category: {error}", { error: review.error })]
+      : finishFindingItems(review.findings);
+    return `<div class="setup-finish-review" role="status">
+      <h4 class="setup-finish-review-heading">${escape(ui("Before you finish"))}</h4>
+      <p>${escape(ui("These are guides, not rules: you can finish anyway."))}</p>
+      <ul class="setup-finish-review-list">${items.map((item) => `<li>${escape(item)}</li>`).join("")}</ul>
+      <div class="setup-ballot-actions">
+        <button type="button" data-setup-award-finish-confirm="${escape(category)}">${escape(ui("Finish anyway"))}</button>
+        <button type="button" class="button-secondary" data-setup-award-finish-cancel="${escape(category)}">${escape(ui("Keep editing"))}</button>
+      </div>
+    </div>`;
+  }
+
   function filmPrimaryCountry(film) {
     return (
       window.normalizeCountryName?.(film?.primary_country) ||
@@ -222,6 +505,7 @@
       )
         return "Live-action";
     }
+    if (isPeriod) return ui("Already nominated");
     if (category === "Best Original Screenplay") {
       if (film.screenplay_type === "adapted") return "Adapted";
     }
@@ -241,6 +525,7 @@
   // Returns the category-specific label for the "show filtered films" button,
   // e.g. "Show 5 live-action films" instead of a generic "Show the rest".
   function filteredPoolButtonLabel(count, category) {
+    if (isPeriod) return ui("Show {count} already nominated", { count });
     if (category === "Best Animated Picture")
       return `Show ${count} live-action film${count === 1 ? "" : "s"}`;
     if (category === "Best Original Screenplay")
@@ -453,7 +738,7 @@
     if (!context) return "";
     let rating = window.renderFilmRatingHtml(context, { escape });
     let rank = context.rank
-      ? `<span class="setup-year-film-rank" title="${escape(ui("Your film rank in {period}", { period: ballotLabel }))}">${escape(ui("Film #{rank}", { rank: context.rank }))}</span>`
+      ? `<span class="setup-year-film-rank" title="${escape(ui("Your film rank in {period}", { period: ballotLabel }))}">${escape(context.rank)}</span>`
       : "";
     if (!rating && !rank) return "";
     return `<span class="setup-year-film-context">${rating}${rank}</span>`;
@@ -518,9 +803,22 @@
               `${escape(option.recipient)}${option.detail ? ` · ${escape(option.detail)}` : ""}`,
           )
           .join("<br>");
+    let creditText = savedCredit
+      ? [nominationRecipientText(savedCredit), savedCredit.detail || ""]
+          .filter(Boolean)
+          .join(" · ")
+      : knownCredits
+          .map((option) =>
+            option.detail
+              ? `${option.recipient} · ${option.detail}`
+              : option.recipient,
+          )
+          .join(", ");
+    let creditTitleAttr =
+      solitaireMeta && creditText ? ` title="${escape(creditText)}"` : "";
     let creditHint =
       creditHtml || isPeriod
-        ? `<span class="setup-year-pool-credit">${creditHtml}</span>`
+        ? `<span class="setup-year-pool-credit"${creditTitleAttr}>${creditHtml}</span>`
         : "";
     let filterBadgeHtml = filterBadge
       ? `<span class="setup-year-pool-filter-badge">${escape(filterBadge)}</span>`
@@ -547,7 +845,7 @@
         : "";
     return `<article class="film-card setup-year-pool-card${filterBadge ? " is-filtered-out" : ""}${pendingClass}${solitaireClass}"${solitaireAttrs} ${draggableAttr} data-setup-award-film="${escape(film.id)}" data-setup-award-add="${escape(category)}" ${isPeriod ? `data-period-candidate="${escape(film.candidateKey)}"` : ""}${shortlisted ? `data-setup-shortlist-entry="${escape(shortlisted.id)}"` : ""} ${tabindexAttr} role="button"${busyAttr}>
       <span class="setup-year-pool-poster">${film.poster_url ? `<img src="${escape(film.poster_url)}" alt="" loading="lazy" decoding="async">` : `<span aria-hidden="true">${escape(String(film.title || "?").charAt(0))}</span>`}</span>
-      <span class="setup-year-pool-title">${escape(film.title)}</span>
+      <span class="setup-year-pool-title"${solitaireMeta ? ` title="${escape(film.title)}"` : ""}>${escape(film.title)}</span>
       ${personalFilmContextHtml(film.id)}
       ${filterBadgeHtml}
       ${isPeriod ? sourceRankHtml(film.sources, category) : ""}
@@ -558,6 +856,54 @@
 
   function renderPeriodSolitairePool(pool, category, allCategoryCandidates) {
     let allStacks = window.groupPeriodBallotCandidates(allCategoryCandidates);
+    if (periodContext?.scopeType === "decades") {
+      let decadeStart = Number(
+        String(periodContext.key || "").replace(/\D/g, ""),
+      );
+      if (Number.isFinite(decadeStart)) {
+        let byScope = new Map(allStacks.map((stack) => [stack.scope, stack]));
+        let decadeYears = Array.from({ length: 10 }, (_, digit) => {
+          let yearKey = String(decadeStart + digit);
+          return (
+            byScope.get(yearKey) || {
+              scope: yearKey,
+              scopeType: "years",
+              candidates: [],
+              emptySource: true,
+            }
+          );
+        });
+        let decadeSet = new Set(decadeYears.map((stack) => stack.scope));
+        allStacks = decadeYears.concat(
+          allStacks.filter((stack) => !decadeSet.has(stack.scope)),
+        );
+      }
+    } else if (periodContext?.scopeType === "centuries") {
+      let centuryStart = Number(
+        String(periodContext.key || "").replace(/\D/g, ""),
+      );
+      if (Number.isFinite(centuryStart)) {
+        let currentDecade = Math.floor(new Date().getFullYear() / 10) * 10;
+        let lastDecade = Math.min(centuryStart + 90, currentDecade);
+        let byScope = new Map(allStacks.map((stack) => [stack.scope, stack]));
+        let centuryDecades = [];
+        for (let d = centuryStart; d <= lastDecade; d += 10) {
+          let decadeKey = `${d}s`;
+          centuryDecades.push(
+            byScope.get(decadeKey) || {
+              scope: decadeKey,
+              scopeType: "decades",
+              candidates: [],
+              emptySource: true,
+            },
+          );
+        }
+        let centurySet = new Set(centuryDecades.map((stack) => stack.scope));
+        allStacks = centuryDecades.concat(
+          allStacks.filter((stack) => !centurySet.has(stack.scope)),
+        );
+      }
+    }
     let remainingByScope = new Map(
       window
         .groupPeriodBallotCandidates(pool)
@@ -596,7 +942,7 @@
         if (!remaining.length) {
           return `<section class="setup-year-solitaire-column is-empty" data-setup-solitaire-scope="${escape(stack.scope)}">
             ${header}
-            <p class="setup-year-solitaire-done">${escape(ui("All picked or hidden"))}</p>
+            <p class="setup-year-solitaire-done">${escape(stack.emptySource ? ui("No nominees") : ui("All picked or hidden"))}</p>
           </section>`;
         }
         let shown = remaining.slice(0, SOLITAIRE_VISIBLE_LIMIT);
@@ -732,20 +1078,33 @@
           (film.inheritedCategory === category &&
             !nominatedKeys.has(film.candidateKey))),
     );
+    let nominatedRecipientIds =
+      isPeriod && !isFilmLevelCategory(category)
+        ? new Set(nominations.flatMap(normalizedRecipientIds))
+        : null;
+    let hasNominatedRecipient = (film) =>
+      Boolean(
+        nominatedRecipientIds?.size &&
+        normalizedRecipientIds(film.inheritedNomination).some((id) =>
+          nominatedRecipientIds.has(id),
+        ),
+      );
     let pool = eligibleFilms.filter(
       (film) =>
         !chosenIds.has(film.id) &&
         !excludedIds.has(isPeriod ? film.candidateKey : film.id) &&
-        categoryEligible(film, category),
+        categoryEligible(film, category) &&
+        !hasNominatedRecipient(film),
     );
-    // Films pre-filtered by category rules — not user-hidden, not nominated,
-    // but failing categoryEligible. Shown in a separate sub-section when the
-    // user toggles "Show N live-action films" (or equivalent).
+    // Films pre-filtered by category rules (or, on upper-period ballots,
+    // candidates whose recipient is already nominated in this bracket) — not
+    // user-hidden, not nominated. Shown dimmed in a separate sub-section when
+    // the user toggles "Show N …".
     let filteredPool = eligibleFilms.filter(
       (film) =>
         !chosenIds.has(film.id) &&
         !excludedIds.has(isPeriod ? film.candidateKey : film.id) &&
-        !categoryEligible(film, category),
+        (!categoryEligible(film, category) || hasNominatedRecipient(film)),
     );
     let allCategoryCandidates = isPeriod
       ? films.filter((film) => film.inheritedCategory === category)
@@ -784,9 +1143,23 @@
           </div>`
         : "";
     let pendingStatus = isAutomatic ? renderPendingNomineeStatus(films) : "";
-    let ballotActions = canEdit
-      ? `<div class="setup-ballot-actions">${nominations.length ? `<button type="button" data-setup-award-finish="${escape(category)}"${excess ? " disabled" : ""}>${excess ? `Remove ${excess} before finishing` : "Finish category"}</button>` : `<button type="button" class="button-secondary" data-setup-award-none="${escape(category)}">${isCollection ? "No award for this collection" : isPeriod ? ui("No award for this period") : "No award this year"}</button>`}${pendingStatus}</div>`
-      : "";
+    let openFinishReview =
+      finishReview?.category === category &&
+      finishReview.signature === nominationSignature(nominations) &&
+      !excess
+        ? finishReview
+        : null;
+    let checking = finishChecking === category;
+    let finishLabel = excess
+      ? `Remove ${excess} before finishing`
+      : checking
+        ? escape(ui("Checking…"))
+        : "Finish category";
+    let ballotActions = !canEdit
+      ? ""
+      : openFinishReview
+        ? renderFinishReview(category, openFinishReview)
+        : `<div class="setup-ballot-actions">${nominations.length ? `<button type="button" data-setup-award-finish="${escape(category)}"${excess || checking ? " disabled" : ""}>${finishLabel}</button>` : `<button type="button" class="button-secondary" data-setup-award-none="${escape(category)}">${isCollection ? "No award for this collection" : isPeriod ? ui("No award for this period") : "No award this year"}</button>`}${pendingStatus}</div>`;
     let poolActionsHtml = [restoreHtml, restoreAllHtml, showRestHtml]
       .filter(Boolean)
       .join("");
@@ -1562,10 +1935,118 @@
     finish?.(`${ballotLabel} · ${progress.reviewed} reviewed (targeted)`);
   }
 
+  function getNeighborAwardsPeriods() {
+    if (isCollection) return null;
+    let scopeType = isPeriod ? periodContext?.scopeType : "years";
+    let scopeKey = isPeriod ? periodContext?.key : year;
+    let previousKey = null;
+    let previousType = null;
+    let nextKey = null;
+    let nextType = null;
+    let parentKey = null;
+    let parentType = null;
+
+    if (scopeType === "years") {
+      let yearNum = Number(scopeKey);
+      if (Number.isFinite(yearNum) && yearNum > 0) {
+        if (yearNum > 1) {
+          previousKey = String(yearNum - 1);
+          previousType = "years";
+        }
+        nextKey = String(yearNum + 1);
+        nextType = "years";
+        parentType = "decades";
+        parentKey = window.getDecadeKey
+          ? window.getDecadeKey(scopeKey)
+          : `${Math.floor(yearNum / 10) * 10}s`;
+      }
+    } else if (scopeType === "decades") {
+      let decadeStart = Number(String(scopeKey).replace(/\D/g, ""));
+      if (Number.isFinite(decadeStart)) {
+        if (decadeStart >= 10) {
+          previousKey = `${decadeStart - 10}s`;
+          previousType = "decades";
+        }
+        nextKey = `${decadeStart + 10}s`;
+        nextType = "decades";
+        parentType = "centuries";
+        parentKey = window.getCenturyKey
+          ? window.getCenturyKey(decadeStart)
+          : `${Math.floor(decadeStart / 100) * 100}s`;
+      }
+    } else if (scopeType === "centuries") {
+      let cStart = Number(String(scopeKey).replace(/\D/g, ""));
+      if (Number.isFinite(cStart)) {
+        if (cStart >= 100) {
+          previousKey = `${cStart - 100}s`;
+          previousType = "centuries";
+        }
+        nextKey = `${cStart + 100}s`;
+        nextType = "centuries";
+      }
+      parentType = "allTime";
+      parentKey = "alltime";
+    }
+
+    return {
+      previousKey,
+      previousType,
+      nextKey,
+      nextType,
+      parentKey,
+      parentType,
+    };
+  }
+
+  function awardsNeighborUrl(type, key) {
+    if (!key) return null;
+    if (window.awardsPageUrl) return window.awardsPageUrl(type, key);
+    if (type === "years")
+      return `awards-year.html?year=${encodeURIComponent(key)}`;
+    let urlType =
+      { decades: "decade", centuries: "century", allTime: "alltime" }[type] ||
+      type;
+    return `awards-year.html?type=${encodeURIComponent(urlType)}&key=${encodeURIComponent(key)}`;
+  }
+
+  function renderPeriodNeighborNavigation() {
+    let neighbors = getNeighborAwardsPeriods();
+    if (!neighbors) return "";
+    let {
+      previousKey,
+      previousType,
+      nextKey,
+      nextType,
+      parentKey,
+      parentType,
+    } = neighbors;
+    let prevHref = awardsNeighborUrl(previousType, previousKey);
+    let nextHref = awardsNeighborUrl(nextType, nextKey);
+    let parentHref = awardsNeighborUrl(parentType, parentKey);
+    let parentLabel =
+      parentType === "allTime" ? ui("All-time") : parentKey || "";
+    let links = [
+      prevHref
+        ? `<a href="${escape(prevHref)}" data-awards-neighbor="prev" title="${escape(previousType === "years" ? "Previous year (Shortcut: [)" : "Previous period (Shortcut: [)")}">← ${escape(previousKey)}</a>`
+        : "",
+      parentHref
+        ? `<a href="${escape(parentHref)}" data-awards-neighbor="parent">${escape(parentLabel)}</a>`
+        : "",
+      nextHref
+        ? `<a href="${escape(nextHref)}" data-awards-neighbor="next" title="${escape(nextType === "years" ? "Next year (Shortcut: ])" : "Next period (Shortcut: ])")}">${escape(nextKey)} →</a>`
+        : "",
+    ]
+      .filter(Boolean)
+      .join('<span aria-hidden="true">·</span>');
+    if (!links) return "";
+    return `<nav class="period-neighbor-nav" aria-label="${escape(ui("Related periods"))}">${links}</nav>`;
+  }
+
   function render() {
     let finish = window.startOskarsPerformance?.("awardsYear:render");
+    let neighborNavHtml = renderPeriodNeighborNavigation();
     let header = window.renderDetailHeader({
-      mainHtml: `<span class="eyebrow">${isCollection ? "Collection awards" : isPeriod ? ui("Period awards") : "Annual awards"}</span><h1>${escape(ballotLabel)}</h1><p>${isCollection ? "Build an independent ballot from this collection’s watched films." : isPeriod ? ui("Choose from smaller ceremonies. Source ranks are a reference; your new order is independent.") : "Build the ballot category by category, then run the ceremony."}</p>`,
+      mainHtml: `<span class="eyebrow">${isCollection ? "Collection awards" : isPeriod ? ui("Period awards") : "Annual awards"}</span><h1>${escape(ballotLabel)}</h1><div class="period-heading-meta"><p>${isCollection ? "Build an independent ballot from this collection’s watched films." : isPeriod ? ui("Choose from smaller ceremonies. Source ranks are a reference; your new order is independent.") : "Build the ballot category by category, then run the ceremony."}</p>${neighborNavHtml}</div>`,
       actionsHtml: isPeriod
         ? `<a class="button-link" href="award.html">${escape(ui("Award"))}</a><a class="button-link" href="${escape(window.periodPageUrl(periodType, periodKey || "alltime"))}&amp;view=awards">${escape(ui("View awards"))}</a>`
         : isCollection
@@ -1616,45 +2097,78 @@
         Boolean(toggleTarget.closest?.(".setup-year-category-header")),
       );
 
+    let cancelTarget = event.target.closest("[data-setup-award-finish-cancel]");
+    if (cancelTarget) {
+      let category = cancelTarget.dataset.setupAwardFinishCancel;
+      if (finishReview?.category === category) {
+        finishReview = null;
+        renderTargeted([category]);
+      }
+      return;
+    }
+
     let finishTarget = event.target.closest("[data-setup-award-finish]");
+    let confirmTarget = event.target.closest(
+      "[data-setup-award-finish-confirm]",
+    );
     let noneTarget = event.target.closest("[data-setup-award-none]");
-    if (finishTarget || noneTarget) {
+    if (finishTarget || confirmTarget || noneTarget) {
       if (!canEdit) return;
-      let target = finishTarget || noneTarget;
+      let target = finishTarget || confirmTarget || noneTarget;
       if (target.disabled) return;
       let category =
-        (finishTarget || noneTarget).dataset.setupAwardFinish ||
-        (finishTarget || noneTarget).dataset.setupAwardNone;
+        target.dataset.setupAwardFinish ||
+        target.dataset.setupAwardFinishConfirm ||
+        target.dataset.setupAwardNone;
       let entry = progress.categories.find(
         (entry) => entry.category === category,
       );
       if (entry?.nominations.length > capacityFor(category)) return;
+      // Annual ballots have only the ranking guide; collections have neither.
+      let reviewing = Boolean(
+        finishTarget &&
+        entry &&
+        (isPeriod ||
+          (!isCollection && window.isRankingGuidedCategory?.(category))),
+      );
       target.disabled = true;
       (async () => {
         try {
-          if (isCollection)
-            await window.changeSupabaseCollectionBallot(collectionSession, {
-              type: "review",
-              category:
-                target.dataset.setupAwardFinish ||
-                target.dataset.setupAwardNone,
-              status: finishTarget ? "complete" : "none",
-            });
-          else if (isPeriod)
-            await window.setSupabasePeriodAwardReviews(periodSession, {
-              [category]: finishTarget ? "complete" : "none",
-            });
-          else
-            await window.setSupabaseAwardReview(
-              year,
+          if (reviewing) {
+            finishChecking = category;
+            if (isPeriod) renderTargeted([category]);
+            let review = {
               category,
-              finishTarget ? "complete" : "none",
+              signature: nominationSignature(entry.nominations),
+            };
+            try {
+              review.findings = await finishFindings(entry);
+            } catch (error) {
+              review.error = error.message || String(error);
+            }
+            let current = progress.categories.find(
+              (candidate) => candidate.category === category,
             );
+            let changed =
+              nominationSignature(current?.nominations || []) !==
+              review.signature;
+            if (changed || review.error || hasFindings(review.findings)) {
+              finishChecking = null;
+              finishReview = changed ? null : review;
+              renderTargeted([category]);
+              return;
+            }
+          }
+          await saveCategoryReview(category, noneTarget ? "none" : "complete");
+          finishChecking = null;
+          finishReview = null;
           expandedCategory = undefined;
           await refreshProgress();
           renderTargeted();
         } catch (error) {
+          finishChecking = null;
           target.disabled = false;
+          if (reviewing || confirmTarget) renderTargeted([category]);
           alert(error.message || String(error));
         }
       })();
@@ -2129,6 +2643,39 @@
       container.innerHTML = `<section class="detail-empty"><h2>Could not load this ballot</h2><p>${escape(error.message || String(error))}</p></section>`;
     }
   }
+
+  window.addEventListener?.("keydown", (event) => {
+    if (isCollection || !valid) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    let active = document.activeElement;
+    if (
+      active &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.tagName === "SELECT" ||
+        active.isContentEditable)
+    )
+      return;
+    if (document.querySelector?.("dialog[open]")) return;
+    let neighbors = getNeighborAwardsPeriods();
+    if (!neighbors) return;
+    if (event.key === "[" && neighbors.previousKey) {
+      let href = awardsNeighborUrl(
+        neighbors.previousType,
+        neighbors.previousKey,
+      );
+      if (href) {
+        event.preventDefault();
+        window.location?.assign?.(href);
+      }
+    } else if (event.key === "]" && neighbors.nextKey) {
+      let href = awardsNeighborUrl(neighbors.nextType, neighbors.nextKey);
+      if (href) {
+        event.preventDefault();
+        window.location?.assign?.(href);
+      }
+    }
+  });
 
   boot();
 })();

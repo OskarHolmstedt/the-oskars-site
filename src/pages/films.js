@@ -898,6 +898,7 @@ ${advancedOpen ? (fullReady || !collectionExpression.groups.length ? collectionB
     }
     ${paginationHtml}`;
 
+    window.enhanceHorizontalScroll?.(container);
     container.querySelectorAll(".films-status-pill").forEach((pill) =>
       pill.addEventListener("click", (/** @type {MouseEvent} */ event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)

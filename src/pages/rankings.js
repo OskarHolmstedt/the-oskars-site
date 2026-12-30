@@ -280,6 +280,12 @@
   }
 
   container.addEventListener("click", (event) => {
+    let retry = event.target.closest("[data-rankings-retry]");
+    if (retry) {
+      retry.disabled = true;
+      boot();
+      return;
+    }
     let link = event.target.closest("[data-ranking-category]");
     if (
       link &&
@@ -520,6 +526,7 @@
       renderUnrankedStrip(unrankedFilms, unreviewedFilms) +
       renderRankingsMatrix(yearMap, populatedYears) +
       (category === "watched" ? renderCollections() : "");
+    window.enhanceHorizontalScroll?.(container);
     finishRender?.();
   }
 
@@ -552,7 +559,7 @@
       )
         openPlacement(window.pageQueryParam("placeFilm") || "");
     } catch (err) {
-      container.innerHTML = `<section class="detail-empty"><h2>Could not load rankings hub</h2><p>${escape(err.message || String(err))}</p></section>`;
+      container.innerHTML = `<section class="detail-empty"><h2>Could not load rankings hub</h2><p>${escape(err.message || String(err))}</p><button type="button" class="button-secondary" data-rankings-retry>Try again</button></section>`;
     }
   }
 

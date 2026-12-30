@@ -93,6 +93,30 @@ window.publicProfileSlugify = function (name) {
 };
 
 /**
+ * Reports whether a film should be treated as a non-feature title (short, TV
+ * film, anthology, etc.) rather than a ranked feature. A ranked TV film or
+ * anthology stays in the ranked archive, since its type is a classification,
+ * not a reason to exclude it. `read_film_catalog_page()` applies the same rule
+ * in SQL.
+ * @param {FilmRecord} film Watched film, watchlist item, or catalog record.
+ * @returns {boolean} Whether the film is a non-feature title.
+ */
+window.isNonFeatureFilm = function (film) {
+  let type = String(film?.type || "")
+    .trim()
+    .toLowerCase();
+  if (!type || type === "film") return false;
+  let runtime = Number(film?.runtimeMinutes || film?.["runtime_minutes"] || 0);
+  if (type === "short" && runtime > 40) return false;
+  return !(
+    Number(film.allTimeRank) > 0 ||
+    Number(film.yearRank) > 0 ||
+    Number(film.decadeRank) > 0 ||
+    Number(film.centuryRank) > 0
+  );
+};
+
+/**
  * Builds the canonical year-and-title film identifier.
  * @param {string|number} year Film year or an empty value.
  * @param {*} title Film title.

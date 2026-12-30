@@ -49,7 +49,8 @@
       );
       if (tmdbMatch) return tmdbMatch;
     }
-    let targetYear = Number(year);
+    let targetYear =
+      year === "" || year == null ? NaN : Number(String(year).trim());
     if (!Number.isFinite(targetYear)) return candidates[0] || null;
     let exact = candidates.find((film) => Number(film.year) === targetYear);
     if (exact) return exact;
@@ -113,6 +114,9 @@
         watchedFilm: watchedMatch || null,
         watchlistItem: watchlistMatch || null,
         href,
+        essential: item.essential === true,
+        canon: item.canon === true,
+        notable: item.notable === true,
       };
     });
 
@@ -188,7 +192,10 @@
           },
         );
       }
-      return window.projectFilmRef("canonical", `${listId}::${item.rank}`, {
+      // Tied competition ranks share a rank, so the TMDB id keeps the ref
+      // id unique per film.
+      let id = `${listId}::${item.rank}::${item.tmdbId}`;
+      return window.projectFilmRef("canonical", id, {
         rank: item.rank,
         title: item.title,
         year: item.year,

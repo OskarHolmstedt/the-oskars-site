@@ -1,7 +1,7 @@
 /**
  * @file Client-side index over the shared film catalog, built from
  * Supabase's `films`/`credits` tables (`buildSharedFilmArchiveFromSupabase()`
- * in src/domain/supabase-legacy-hydration.js) and applied once per
+ * in src/domain/supabase-record-projection.js) and applied once per
  * hydration via `applySharedFilmArchive()`. Lets director filmographies,
  * period pages, and global search surface films other eligible accounts
  * have already shared, even when the viewer has never personally watched
