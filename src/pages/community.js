@@ -66,20 +66,55 @@
       )}</ul><p>These are live reads of each archive's current public data, not a fixed snapshot — results can change if an archive is updated later. Nothing is saved back to an archive.</p></details>`;
   }
 
-  async function fetchSelectedProfiles(slugs) {
+  function isTransientFetchFailure(result) {
+    let text = String(result?.detail || result?.error || "").toLowerCase();
+    return (
+      text.includes("timeout") ||
+      text.includes("canceling statement") ||
+      text.includes("pool") ||
+      text.includes("network")
+    );
+  }
+
+  async function fetchOneProfileWithRetry(slug) {
+    let delays = [0, 700, 1600];
+    let lastResult = null;
+    for (let attempt = 0; attempt < delays.length; attempt++) {
+      if (delays[attempt] > 0) {
+        await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+      }
+      let result = await window.fetchSupabasePublicProfileProjection(slug);
+      if (result.ok) {
+        return { slug, ownerName: result.ownerName, data: result.data };
+      }
+      lastResult = result;
+      if (!isTransientFetchFailure(result)) break;
+    }
+    throw new Error(
+      `${slug}'s archive could not be loaded (${lastResult?.detail || lastResult?.error || "unknown error"}).`,
+    );
+  }
+
+  async function fetchSelectedProfiles(slugs, onProgress) {
     let unique = [...new Set(slugs.filter(Boolean))];
     if (unique.length < 2)
       throw new Error("Select at least two published archives.");
-    return Promise.all(
-      unique.map(async (slug) => {
-        let result = await window.fetchSupabasePublicProfileProjection(slug);
-        if (!result.ok)
-          throw new Error(
-            `${slug}'s archive could not be loaded (${result.detail || result.error}).`,
-          );
-        return { slug, ownerName: result.ownerName, data: result.data };
-      }),
-    );
+    // Limit concurrency to 2 profiles at a time so loading 8 archives doesn't
+    // stampede Supabase's statement_timeout with ~50 parallel queries.
+    let results = new Array(unique.length);
+    let nextIndex = 0;
+    let completed = 0;
+    let workerCount = Math.min(2, unique.length);
+    async function worker() {
+      while (nextIndex < unique.length) {
+        let idx = nextIndex++;
+        results[idx] = await fetchOneProfileWithRetry(unique[idx]);
+        completed += 1;
+        onProgress?.(completed, unique.length);
+      }
+    }
+    await Promise.all(Array.from({ length: workerCount }, () => worker()));
+    return results;
   }
 
   function posterDeckHtml(profile) {
@@ -170,6 +205,7 @@
             <p id="communitySelectionStatus">Select at least two archives.</p>
             <button type="button" data-community-view="compare" disabled>Compare archives</button>
             <button type="button" data-community-view="ceremonyPicker" disabled>Hold a joint ceremony</button>
+            <button type="button" class="button-primary" data-community-view="ceremonyShow" disabled>Generate joint ceremony</button>
           </div></form>`
         : `<div class="detail-empty"><h2>0 profiles</h2><p>${directoryFilter === "friends" ? "No profiles found among your friends." : "Published profiles will appear here when someone chooses to share one."}</p></div>`
     }`;
@@ -329,7 +365,14 @@
   // with no posters at all.
   function candidateRecipientPortrait(nominee, portraitByPersonId) {
     for (let recipient of nominee.recipients || []) {
-      let url = portraitByPersonId[recipient.personId];
+      let lowerName = String(recipient.name || "")
+        .trim()
+        .toLowerCase();
+      let normName = window.normalizePersonName?.(recipient.name) || "";
+      let url =
+        portraitByPersonId[recipient.personId] ||
+        (lowerName && portraitByPersonId[lowerName]) ||
+        (normName && portraitByPersonId[normName]);
       if (url) return { url, name: recipient.name };
     }
     return null;
@@ -552,6 +595,16 @@
     return `community.html?${params}`;
   }
 
+  function ceremonyShowUrl(slugs, periodType, periodKey) {
+    let params = new URLSearchParams({
+      view: "ceremonyShow",
+      profiles: slugs.join(","),
+    });
+    if (periodType) params.set("periodType", periodType);
+    if (periodKey) params.set("periodKey", periodKey);
+    return `community.html?${params}`;
+  }
+
   function ceremonyRunUrl(slugs, periodType, periodKey) {
     let params = new URLSearchParams({
       view: "ceremony",
@@ -579,7 +632,10 @@
           ? "Every year, decade, century, and all-time bracket with ballots from at least two selected archives - pick one to run its ceremony. This page reveals nothing about any result."
           : "No year, decade, century, or all-time bracket has published ballots from at least two selected archives yet."
       }</p>
-      <a href="community.html">Choose different archives</a>
+      <div class="community-hero-links">
+        <a href="community.html">Choose different archives</a>
+        ${groups.length ? `<a class="button-link" href="${escape(ceremonyShowUrl(slugs))}">Generate full slideshow instead</a>` : ""}
+      </div>
     </header>
     ${groups
       .map(
@@ -597,16 +653,25 @@
     ${sourceHtml(profiles)}`;
   }
 
-  function ceremonyRecipientPersonIds(ceremony) {
+  function ceremonyRecipientLookupInputs(ceremony) {
     let ids = new Set();
-    ceremony.categories.forEach((category) =>
-      category.ranking.forEach((candidate) =>
-        (candidate.recipients || []).forEach(
-          (recipient) => recipient.personId && ids.add(recipient.personId),
-        ),
-      ),
-    );
-    return [...ids];
+    let names = new Set();
+    function collect(recipients) {
+      (recipients || []).forEach((recipient) => {
+        if (recipient.personId) ids.add(recipient.personId);
+        if (recipient.name) names.add(recipient.name);
+      });
+    }
+    ceremony.categories.forEach((category) => {
+      category.ranking.forEach((candidate) => collect(candidate.recipients));
+      (category.byPerson || []).forEach((person) =>
+        (person.entries || []).forEach((entry) => collect(entry.recipients)),
+      );
+      (category.ampasBenchmark?.nominees || []).forEach((nom) =>
+        collect(nom.recipients),
+      );
+    });
+    return { ids: [...ids], names: [...names] };
   }
 
   // Lands straight in the staged reveal - matching presentation.html's own
@@ -637,10 +702,10 @@
     }
     let portraitByPersonId = {};
     try {
+      let lookup = ceremonyRecipientLookupInputs(ceremony);
       portraitByPersonId =
-        (await window.fetchCommunityPortraits?.(
-          ceremonyRecipientPersonIds(ceremony),
-        )) || {};
+        (await window.fetchCommunityPortraits?.(lookup.ids, lookup.names)) ||
+        {};
     } catch (err) {
       console.warn("Community ceremony portraits:", err);
     }
@@ -671,10 +736,1184 @@
     wireCeremonyRun(container, pickerUrl);
   }
 
+  function ensureGalaFontsLoaded() {
+    if (document.getElementById("oskars-gala-fonts")) return;
+    let link = document.createElement("link");
+    link.id = "oskars-gala-fonts";
+    link.rel = "stylesheet";
+    link.href =
+      "https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+    document.head?.appendChild(link);
+  }
+
+  // Poster-first visual for the joint ceremony slideshow: shows the film
+  // poster on the front, and flips to the credited recipient's portrait on
+  // hover or click whenever both images exist.
+  function candidateShowVisualHtml(
+    nominee,
+    portraitByPersonId,
+    variant = "card",
+  ) {
+    let poster = window.normalizePosterRecord?.(nominee.film?.poster);
+    let portrait = candidateRecipientPortrait(nominee, portraitByPersonId);
+    let filmTitle = nominee.film?.title || "";
+    if (poster?.url && portrait?.url && window.renderMediaFlipCard) {
+      return window.renderMediaFlipCard({
+        front: {
+          url: poster.url,
+          alt: filmTitle ? `Poster for ${filmTitle}` : "Film poster",
+        },
+        back: {
+          url: portrait.url,
+          alt: `Portrait of ${portrait.name}`,
+        },
+        variant,
+        trigger: "hover",
+        flipLabel: `Show portrait of ${portrait.name}`,
+        unflipLabel: filmTitle
+          ? `Show poster for ${filmTitle}`
+          : "Show film poster",
+      });
+    }
+    let posterHtml = window.renderFilmPoster?.(nominee.film, variant);
+    if (posterHtml) return posterHtml;
+    if (portrait?.url) {
+      return `<figure class="film-poster film-poster--${escape(variant)}"><img src="${escape(portrait.url)}" alt="${escape(`Portrait of ${portrait.name}`)}" loading="lazy" decoding="async"></figure>`;
+    }
+    return `<div class="film-poster film-poster--${escape(variant)} community-visual-monogram" aria-hidden="true">${escape(String(filmTitle || "?").charAt(0))}</div>`;
+  }
+
+  function showPositionRowHtml(
+    candidate,
+    position,
+    portraitByPersonId,
+    periodType,
+  ) {
+    return `<div class="ceremony-stage-position-row${position === 1 ? " ceremony-stage-position-row--winner" : ""}">
+      <span class="ceremony-stage-position-badge">${escape(placementBadge(position))}</span>
+      ${candidateShowVisualHtml(candidate, portraitByPersonId, "winner")}
+      <div class="ceremony-stage-position-body">
+        <b>${escape(candidate.film.title)}</b>
+        ${consensusMetaHtml(candidate, periodType)}
+        ${recipientCreditHtml(candidate)}
+        ${supportListHtml(candidate)}
+        ${agreementBadgeHtml(candidate)}
+      </div>
+    </div>`;
+  }
+
+  function showSlideLabel(slide) {
+    if (slide.type === "opening") return "Opening";
+    if (slide.type === "warmupStats") return "Warm-Up: The Room's Numbers";
+    if (slide.type === "warmupSplits") return "Warm-Up: Splits & Blind Spots";
+    if (slide.type === "intermission") return "Halftime & Guess Who?";
+    if (slide.type === "finaleSuperlatives") return "Finale: Superlatives";
+    if (slide.type === "finaleBoard") return "Finale: Winners Board";
+    if (slide.type === "category") return slide.category;
+    return "Slide";
+  }
+
+  function renderShowCalloutsHtml(slide) {
+    let blocks = [];
+    if (slide.ampasBenchmark) {
+      let w = slide.ampasBenchmark.winner;
+      let verdict = slide.ampasBenchmark.matched
+        ? `🏛️ <strong>Oscars Approved!</strong> The room matched the Oscars’ winner${w ? ` (${escape(w.film.title)})` : ""}.`
+        : `🏛️ <strong>Overturned Oscars!</strong> The Oscars awarded <strong>${escape(w?.film?.title || "—")}</strong>${w?.recipients?.length ? ` (${escape(w.recipients.map((r) => r.name).join(", "))})` : ""}.`;
+      blocks.push(
+        `<div class="show-callout show-callout--ampas${slide.ampasBenchmark.matched ? " show-callout--match" : ""}">${verdict}</div>`,
+      );
+    }
+    if (slide.loneWolfWinners?.length) {
+      blocks.push(
+        `<div class="show-callout show-callout--wolf"><strong>🐺 Lone Wolf #1${slide.loneWolfWinners.length === 1 ? "" : "s"}:</strong> ${slide.loneWolfWinners
+          .map(
+            (lw) =>
+              `<span><b>${escape(lw.ownerName)}</b> stood alone on <em>${escape(lw.film.title)}</em>${lw.ratingValue ? ` (${escape(lw.ratingValue.toFixed(1))}★)` : ""}</span>`,
+          )
+          .join(" · ")}</div>`,
+      );
+    }
+    if (slide.bridesmaids?.length) {
+      blocks.push(
+        `<div class="show-callout show-callout--bridesmaid"><strong>💐 Always the Bridesmaid:</strong> ${slide.bridesmaids
+          .map(
+            (b) =>
+              `<em>${escape(b.film.title)}</em> (nominated by ${b.support.length}, zero #1 votes)`,
+          )
+          .join(" · ")}</div>`,
+      );
+    }
+    if (slide.pedigree?.length) {
+      blocks.push(
+        `<div class="show-callout show-callout--pedigree"><strong>⭐ Archive Pedigree:</strong> ${slide.pedigree
+          .map(
+            (p) =>
+              `<em>${escape(p.filmTitle)}</em> (${escape(p.ownerName)}’s ${escape(p.label)})`,
+          )
+          .join(" · ")}</div>`,
+      );
+    }
+    return blocks.length
+      ? `<div class="show-callouts">${blocks.join("")}</div>`
+      : "";
+  }
+
+  function renderShowLiveLeaderboardHtml(
+    slide,
+    revealedVoterCount,
+    portraitByPersonId,
+  ) {
+    let revealedSlugs = new Set(
+      slide.byPerson.slice(0, revealedVoterCount).map((p) => p.slug),
+    );
+    let rows = slide.ranking
+      .map((cand) => {
+        let activeSupport = cand.support.filter((s) =>
+          revealedSlugs.has(s.slug),
+        );
+        let score = activeSupport.reduce(
+          (sum, s) => sum + (s.scoreContribution || 0),
+          0,
+        );
+        let firsts = activeSupport.filter((s) => s.placement === 1).length;
+        return { cand, activeSupport, score, firsts };
+      })
+      .filter((row) => row.activeSupport.length > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          b.firsts - a.firsts ||
+          b.activeSupport.length - a.activeSupport.length ||
+          a.cand.film.title.localeCompare(b.cand.film.title),
+      );
+    if (!rows.length) {
+      let poolAlpha = [...slide.ranking].sort((a, b) =>
+        a.film.title.localeCompare(b.film.title),
+      );
+      return `<p class="show-empty-board">Press <strong>Next reveal</strong> (or <code>→</code>) to hear from the first voter.</p>
+        <div class="show-pool-grid">${poolAlpha
+          .map(
+            (c) => `<div class="show-pool-card">
+              ${candidateShowVisualHtml(c, portraitByPersonId, "card")}
+              <b>${escape(c.film.title)}</b>
+              ${recipientCreditHtml(c)}
+            </div>`,
+          )
+          .join("")}</div>`;
+    }
+    let maxScore = Math.max(0.01, rows[0].score);
+    return `<ol class="show-leaderboard">${rows
+      .slice(0, 8)
+      .map((row, idx) => {
+        let pct = Math.round(row.score * 100);
+        let barPct = Math.max(6, Math.round((row.score / maxScore) * 100));
+        let isLeader =
+          idx === 0 && revealedVoterCount === slide.byPerson.length;
+        return `<li class="show-leaderboard-row${isLeader ? " show-leaderboard-row--winner" : ""}">
+          <span class="show-leaderboard-rank">${escape(placementBadge(idx + 1))}</span>
+          <div class="show-leaderboard-thumb">${candidateShowVisualHtml(row.cand, portraitByPersonId, "winner")}</div>
+          <div class="show-leaderboard-main">
+            <div class="show-leaderboard-title">
+              <strong>${escape(row.cand.film.title)}</strong>
+              ${recipientCreditHtml(row.cand)}
+              <span class="show-leaderboard-score">${pct}%</span>
+            </div>
+            <div class="show-leaderboard-bar"><span style="width:${barPct}%"></span></div>
+            <div class="show-leaderboard-voters">${row.activeSupport
+              .slice()
+              .sort((a, b) => a.placement - b.placement)
+              .map(
+                (s) =>
+                  `<span class="show-voter-chip${s.placement === 1 ? " show-voter-chip--first" : ""}">${escape(s.ownerName)} ${escape(placementBadge(s.placement))}</span>`,
+              )
+              .join("")}</div>
+          </div>
+        </li>`;
+      })
+      .join("")}</ol>`;
+  }
+
+  function optimalVoterCols(byPerson) {
+    let n = byPerson.length;
+    let maxEntries = Math.max(0, ...byPerson.map((p) => p.entries.length));
+    let isLargeBallot = maxEntries > 5;
+    if (n <= 2) return Math.max(1, n);
+    if (n === 3) return 3;
+    if (n === 4) return 2;
+    if (n <= 6) return 3;
+    if (n <= 8) return isLargeBallot ? 4 : 3;
+    return 4;
+  }
+
+  function renderShowCompactPersonCard(person, revealed, portraitByPersonId) {
+    let entries = revealed ? person.rankedEntries : person.entries;
+    let alphaIndexByEntry = new Map(person.entries.map((e, i) => [e, i]));
+    let winnerEntry = person.rankedEntries[0];
+    let countLabel = `${entries.length} nom${entries.length === 1 ? "" : "s"}`;
+    let winnerLabel = winnerEntry ? `🏆 ${winnerEntry.film.title}` : countLabel;
+    return `<article class="show-compact-voter${person.isAcademy ? " show-compact-voter--ampas" : ""}${revealed ? " show-compact-voter--revealed" : ""}" data-voter-slug="${escape(person.slug)}">
+      <header class="show-compact-voter-head">
+        <h4>${person.isAcademy ? "🏛️ " : ""}${escape(person.ownerName)}</h4>
+        <span class="${revealed && winnerEntry ? "show-compact-win-tag" : "show-compact-count"}" data-voter-tag data-count-label="${escape(countLabel)}" data-winner-label="${escape(winnerLabel)}">${escape(revealed && winnerEntry ? winnerLabel : countLabel)}</span>
+      </header>
+      <ul class="show-compact-poster-grid">${entries
+        .map(
+          (entry) =>
+            `<li class="show-poster-card${revealed && entry.placement === 1 ? " is-winner" : ""}" data-flip-key="${escape(`${person.slug}::${entry.film.id || entry.film.title}::${entry.placement}`)}" data-placement="${entry.placement}" data-alpha-index="${alphaIndexByEntry.get(entry) ?? 0}">
+              <div class="show-poster-card-media">
+                ${candidateShowVisualHtml(entry, portraitByPersonId, "card")}
+                <span class="show-poster-rank-badge${entry.placement === 1 ? " is-first" : ""}"${revealed ? "" : " hidden"}>${escape(placementBadge(entry.placement))}</span>
+              </div>
+              <div class="show-poster-card-meta">
+                <b>${escape(entry.film.title)}</b>
+                ${recipientCreditHtml(entry)}
+              </div>
+            </li>`,
+        )
+        .join("")}</ul>
+    </article>`;
+  }
+
+  function renderShowSlideContent(deck, slide, step, portraitByPersonId) {
+    let periodLabel = communityPeriodDisplayLabel(
+      deck.periodType,
+      deck.periodKey,
+    );
+
+    if (slide.type === "opening") {
+      return `<section class="show-slide show-slide--opening">
+        <p class="eyebrow">Joint Ceremony Slideshow</p>
+        <h1 class="show-opening-title">${escape(periodLabel)} Joint Oskars</h1>
+        <p class="show-opening-sub">${slide.categoryCount} categories · ${formatNumber(slide.uniqueFilmCount)} films across ${slide.participants.length} archives</p>
+        <ul class="show-participant-pills">${slide.participants
+          .map(
+            (p) =>
+              `<li class="${p.isAcademy ? "is-ampas" : ""}">${p.isAcademy ? "🏛️ " : ""}${escape(p.ownerName)}</li>`,
+          )
+          .join("")}</ul>
+        <p class="show-opening-hint">Press <strong>Next →</strong> or <code>Space</code> to begin · Press <code>F</code> for Theater Mode</p>
+      </section>`;
+    }
+
+    if (slide.type === "warmupStats") {
+      let w = slide.warmup;
+      let maxWatched = Math.max(1, ...w.memberStats.map((m) => m.watchedCount));
+      return `<section class="show-slide show-slide--warmup">
+        <p class="eyebrow">Act 1 · Warm-Up (Spoiler-Free)</p>
+        <h2>The Room’s ${escape(periodLabel)} in Numbers</h2>
+        <div class="show-stat-cards">
+          <div><b>${formatNumber(w.uniqueFilmCount)}</b><span>unique ${escape(periodLabel)} films watched</span></div>
+          <div><b>${formatNumber(w.sharedByAllCount)}</b><span>seen by everyone</span></div>
+          <div><b>${formatNumber(w.totalHours)} hrs</b><span>combined runtime watched</span></div>
+          ${w.mostRewatched ? `<div><b>${escape(w.mostRewatched.film.title)}</b><span>most rewatched (${w.mostRewatched.totalViews} total views)</span></div>` : ""}
+          ${w.topCrammer ? `<div><b>${escape(w.topCrammer.ownerName)}</b><span>last-minute crammer (${w.topCrammer.count} watches since ${escape(w.topCrammer.since)})</span></div>` : ""}
+        </div>
+        <div class="show-bar-list">
+          <h3>${escape(periodLabel)} Films Watched</h3>
+          ${w.memberStats
+            .map(
+              (m) => `<div class="show-bar-row">
+                <span class="show-bar-name">${escape(m.ownerName)}</span>
+                <div class="show-bar-track"><span style="width:${Math.max(4, Math.round((m.watchedCount / maxWatched) * 100))}%"></span></div>
+                <span class="show-bar-val">${m.watchedCount} films${m.avgRating ? ` · ${m.avgRating.toFixed(2)}★` : ""}</span>
+              </div>`,
+            )
+            .join("")}
+        </div>
+      </section>`;
+    }
+
+    if (slide.type === "warmupSplits") {
+      return `<section class="show-slide show-slide--splits">
+        <p class="eyebrow">Act 1 · Warm-Up (Spoiler-Free)</p>
+        <h2>${escape(periodLabel)} Rating Splits &amp; Blind Spots</h2>
+        <div class="show-two-col">
+          <div>
+            <h3>🔥 Biggest Rating Splits</h3>
+            ${
+              slide.ratingSplits.length
+                ? `<div class="show-split-list">${slide.ratingSplits
+                    .map(
+                      (row) => `<article class="show-split-card">
+                        ${safePosterUrl(row.film.poster?.url) ? `<img src="${escape(safePosterUrl(row.film.poster.url))}" alt="" loading="lazy">` : ""}
+                        <div>
+                          <h4>${escape(row.film.title)} <span class="show-spread-pill">${row.spread.toFixed(1)}★ spread</span></h4>
+                          <div class="show-voter-chips">${row.ratings
+                            .map(
+                              (r) =>
+                                `<span class="show-voter-chip">${escape(r.ownerName)} ${r.value.toFixed(1)}★</span>`,
+                            )
+                            .join("")}</div>
+                        </div>
+                      </article>`,
+                    )
+                    .join("")}</div>`
+                : `<p class="show-empty-board">No major rating splits found for ${escape(periodLabel)}.</p>`
+            }
+          </div>
+          <div>
+            <h3>👀 Watchlist Blind Spots</h3>
+            ${
+              slide.blindSpots.length
+                ? `<ul class="show-blindspot-list">${slide.blindSpots
+                    .map(
+                      (b) =>
+                        `<li><strong>${escape(b.ownerName)}</strong> still has <em>${escape(b.film.title)}</em> on their Watchlist${b.tier ? ` (Tier ${escape(b.tier)})` : ""} — nominated by ${b.nominatedBy} others!</li>`,
+                    )
+                    .join("")}</ul>`
+                : `<p class="show-empty-board">No nominated watchlist blind spots detected.</p>`
+            }
+          </div>
+        </div>
+      </section>`;
+    }
+
+    if (slide.type === "intermission") {
+      return `<section class="show-slide show-slide--intermission">
+        <p class="eyebrow">Halftime Intermission · ${slide.completedCount} down, ${slide.remainingCount} to go</p>
+        <h2>Scoreboard &amp; Guess Who?</h2>
+        <div class="show-two-col">
+          <div>
+            <h3>🏆 Leading Films So Far</h3>
+            ${
+              slide.leaders.length
+                ? `<ol class="show-halftime-leaders">${slide.leaders
+                    .map(
+                      (l, i) =>
+                        `<li><span class="show-leaderboard-rank">${escape(placementBadge(i + 1))}</span><strong>${escape(l.film.title)}</strong><span>${l.wins} win${l.wins === 1 ? "" : "s"} (${escape(l.categories.join(", "))})</span></li>`,
+                    )
+                    .join("")}</ol>`
+                : `<p class="show-empty-board">No consensus winners yet.</p>`
+            }
+          </div>
+          <div>
+            <h3>🕵️ Guess Who Nominated This?</h3>
+            <p class="show-muted">Each film was nominated by <strong>only one</strong> person in the room. Press <strong>Next reveal</strong> to unmask them one by one.</p>
+            ${
+              slide.mysteries.length
+                ? `<div class="show-mystery-list">${slide.mysteries
+                    .map((m, idx) => {
+                      let revealed = step > idx;
+                      return `<article class="show-mystery-card${revealed ? " is-revealed" : ""}">
+                        ${safePosterUrl(m.film.poster?.url) ? `<img src="${escape(safePosterUrl(m.film.poster.url))}" alt="" loading="lazy">` : ""}
+                        <div>
+                          <small>${escape(m.category)}</small>
+                          <h4>${escape(m.film.title)}</h4>
+                          <p class="show-mystery-answer">${
+                            revealed
+                              ? `<strong>${escape(m.ownerName)}</strong> (${escape(placementBadge(m.placement))}${m.ratingValue ? ` · ${m.ratingValue.toFixed(1)}★` : ""})`
+                              : `<em>??? — Who stood alone?</em>`
+                          }</p>
+                        </div>
+                      </article>`;
+                    })
+                    .join("")}</div>`
+                : `<p class="show-empty-board">Everyone agreed too much — no solo picks yet!</p>`
+            }
+          </div>
+        </div>
+      </section>`;
+    }
+
+    if (slide.type === "finaleSuperlatives") {
+      let f = slide.finale;
+      return `<section class="show-slide show-slide--finale">
+        <p class="eyebrow">Act 3 · Grand Finale</p>
+        <h2>${escape(periodLabel)} Sweepers &amp; Superlatives</h2>
+        <div class="show-finale-highlights">
+          <div class="show-sweeper-box">
+            <h3>🏆 Most Consensus Wins</h3>
+            ${
+              f.topSweepers.length
+                ? `<ol class="show-halftime-leaders">${f.topSweepers
+                    .map(
+                      (s, i) =>
+                        `<li><span class="show-leaderboard-rank">${escape(placementBadge(i + 1))}</span><strong>${escape(s.film.title)}</strong><span>${s.consensusWins} win${s.consensusWins === 1 ? "" : "s"} · ${s.firstPlaceVotes} #1 votes</span></li>`,
+                    )
+                    .join("")}</ol>`
+                : `<p class="show-empty-board">No consensus winners recorded.</p>`
+            }
+            ${
+              f.mostNominatedNoWin
+                ? `<p class="show-nowin-note">💐 <strong>Most Nominated Without a Win:</strong> <em>${escape(f.mostNominatedNoWin.film.title)}</em> (${f.mostNominatedNoWin.totalNominations} total nominations)</p>`
+                : ""
+            }
+            ${
+              f.ampasSummary && f.ampasSummary.comparable > 0
+                ? `<p class="show-ampas-note">🏛️ <strong>Room vs. Oscars:</strong> Matched on <strong>${f.ampasSummary.matched} / ${f.ampasSummary.comparable}</strong> categories (${Math.round((f.ampasSummary.matched / f.ampasSummary.comparable) * 100)}%)</p>`
+                : ""
+            }
+          </div>
+          <div class="show-superlatives-grid">
+            ${f.superlatives
+              .map(
+                (sup) => `<article class="show-superlative-card">
+                  <span class="show-superlative-icon">${sup.icon}</span>
+                  <h4>${escape(sup.title)}</h4>
+                  <strong>${escape(sup.winner)}</strong>
+                  <p>${escape(sup.detail)}</p>
+                </article>`,
+              )
+              .join("")}
+          </div>
+        </div>
+      </section>`;
+    }
+
+    if (slide.type === "finaleBoard") {
+      return `<section class="show-slide show-slide--board">
+        <div class="show-board-head">
+          <div>
+            <p class="eyebrow">Act 3 · Keepsake</p>
+            <h2>${escape(periodLabel)} Joint Oskars — Full Winners Board</h2>
+          </div>
+          <button type="button" class="button-secondary" data-show-print>Print / Save PDF</button>
+        </div>
+        <div class="show-winners-grid">
+          ${slide.winners
+            .map((row) => {
+              let cw = row.consensusWinner;
+              let aw = row.ampasWinner;
+              return `<article class="show-winner-tile">
+                <small class="show-winner-cat">${escape(row.category)}</small>
+                <div class="show-winner-main">
+                  ${cw ? candidateShowVisualHtml(cw, portraitByPersonId, "thumb") : ""}
+                  <div>
+                    <strong>🏆 ${escape(cw?.film?.title || "—")}</strong>
+                    ${cw ? recipientCreditHtml(cw) : ""}
+                    ${
+                      slide.hasAcademy && aw
+                        ? `<small class="show-winner-ampas">${row.matchedAmpas ? "🏛️ Matched Oscars" : `🏛️ Oscars: ${escape(aw.film.title)}`}</small>`
+                        : ""
+                    }
+                  </div>
+                </div>
+              </article>`;
+            })
+            .join("")}
+        </div>
+      </section>`;
+    }
+
+    // Category slide — supports eurovision, countdown, and matrix reveal modes
+    let teasersHtml = slide.teasers.length
+      ? `<div class="show-teasers">${slide.teasers.map((t) => `<span class="show-teaser-pill show-teaser-pill--${escape(t.kind)}">${escape(t.label)}</span>`).join("")}</div>`
+      : "";
+
+    if (deck.revealMode === "eurovision") {
+      let voterCount = slide.byPerson.length;
+      let revealedVoters = Math.min(step, voterCount);
+      let allRevealed =
+        step > voterCount || (step === voterCount && !slide.ampasBenchmark);
+      let latestVoter =
+        revealedVoters > 0 ? slide.byPerson[revealedVoters - 1] : null;
+      return `<section class="show-slide show-slide--category">
+        <div class="ceremony-stage-progress">Category ${slide.categoryIndex + 1} of ${slide.categoryTotal} · Eurovision Reveal (${revealedVoters}/${voterCount} ballots in)</div>
+        <h2 class="ceremony-stage-category">${escape(slide.category)}</h2>
+        ${teasersHtml}
+        ${
+          latestVoter
+            ? `<div class="show-spotlight-banner">
+                <strong class="show-spotlight-heading">🎙️ Points from ${escape(latestVoter.ownerName)}</strong>
+                <div class="show-spotlight-cards">${latestVoter.rankedEntries
+                  .slice(0, 5)
+                  .map(
+                    (e) =>
+                      `<div class="show-spotlight-card${e.placement === 1 ? " is-first" : ""}">
+                        ${candidateShowVisualHtml(e, portraitByPersonId, "thumb")}
+                        <div>
+                          <span class="show-spotlight-rank">${escape(placementBadge(e.placement))}</span>
+                          <b>${escape(e.film.title)}</b>
+                        </div>
+                      </div>`,
+                  )
+                  .join("")}</div>
+              </div>`
+            : `<div class="show-spotlight-banner show-spotlight-banner--idle">
+                <span>${voterCount} ballots sealed · ${slide.ranking.length} unique film${slide.ranking.length === 1 ? "" : "s"} nominated</span>
+              </div>`
+        }
+        <div class="show-eurovision-layout">
+          <div class="show-eurovision-board">
+            <h3>${revealedVoters ? "Live Consensus Standings" : "Nominees in the Running"}</h3>
+            ${renderShowLiveLeaderboardHtml(slide, revealedVoters, portraitByPersonId)}
+          </div>
+          <div class="show-eurovision-voters">
+            <h3>Ballots</h3>
+            <div class="show-voter-status-grid">
+              ${slide.byPerson
+                .map((person, idx) => {
+                  let isIn = idx < revealedVoters;
+                  let top = person.rankedEntries[0];
+                  return `<div class="show-voter-pill-card${isIn ? " is-in" : ""}${idx === revealedVoters - 1 ? " is-latest" : ""}">
+                    ${isIn && top ? `<div class="show-voter-pill-thumb">${candidateShowVisualHtml(top, portraitByPersonId, "thumb")}</div>` : ""}
+                    <div class="show-voter-pill-copy">
+                      <strong>${escape(person.ownerName)}</strong>
+                      <span>${isIn && top ? `🏆 ${escape(top.film.title)}` : "Sealed"}</span>
+                    </div>
+                  </div>`;
+                })
+                .join("")}
+            </div>
+          </div>
+        </div>
+        ${allRevealed ? renderShowCalloutsHtml(slide) : ""}
+      </section>`;
+    }
+
+    if (deck.revealMode === "countdown") {
+      let podium = (
+        slide.consensusCandidates.length
+          ? slide.consensusCandidates
+          : slide.ranking
+      ).slice(0, 3);
+      let podiumOrder = [...podium].reverse(); // #3, #2, #1
+      let podiumSteps = podiumOrder.length;
+      let revealedPodium = podiumOrder.slice(0, Math.min(step, podiumSteps));
+      let showFull = step > podiumSteps;
+      let poolAlpha = [...slide.ranking].sort((a, b) =>
+        a.film.title.localeCompare(b.film.title),
+      );
+      return `<section class="show-slide show-slide--category">
+        <div class="ceremony-stage-progress">Category ${slide.categoryIndex + 1} of ${slide.categoryTotal} · Countdown Reveal</div>
+        <h2 class="ceremony-stage-category">${escape(slide.category)}</h2>
+        ${teasersHtml}
+        ${
+          step === 0
+            ? `<div class="show-pool-grid">${poolAlpha
+                .map(
+                  (c) => `<div class="show-pool-card">
+                    ${candidateShowVisualHtml(c, portraitByPersonId, "card")}
+                    <b>${escape(c.film.title)}</b>
+                    ${recipientCreditHtml(c)}
+                  </div>`,
+                )
+                .join("")}</div>`
+            : `<div class="show-podium-stack">${revealedPodium
+                .slice()
+                .reverse()
+                .map((cand) => {
+                  let pos = podium.indexOf(cand) + 1;
+                  return showPositionRowHtml(
+                    cand,
+                    pos,
+                    portraitByPersonId,
+                    deck.periodType,
+                  );
+                })
+                .join("")}</div>`
+        }
+        ${
+          showFull
+            ? `${renderShowCalloutsHtml(slide)}
+              <div class="show-compact-grid" style="--voter-cols:${optimalVoterCols(slide.byPerson)}">${slide.byPerson
+                .map((p) =>
+                  renderShowCompactPersonCard(p, true, portraitByPersonId),
+                )
+                .join("")}</div>`
+            : ""
+        }
+      </section>`;
+    }
+
+    // Default / "matrix" mode: 3-step zero-scroll sequence:
+    // Step 0 = alphabetical nominees, Step 1 = individual rankings revealed,
+    // Step 2 = dedicated full-screen Consensus & Callouts page.
+    let revealed = step >= 1;
+    let showConsensusPage = step >= 2;
+    let consensusList = slide.consensusCandidates.length
+      ? slide.consensusCandidates
+      : [];
+    let voterCols = optimalVoterCols(slide.byPerson);
+    let stepLabel = showConsensusPage
+      ? "Consensus"
+      : revealed
+        ? "Rankings Revealed"
+        : "Nominees";
+    return `<section class="show-slide show-slide--category">
+      <div class="ceremony-stage-progress">Category ${slide.categoryIndex + 1} of ${slide.categoryTotal} · ${stepLabel}</div>
+      <h2 class="ceremony-stage-category">${escape(slide.category)}</h2>
+      ${teasersHtml}
+      ${
+        showConsensusPage
+          ? `<div class="show-consensus-page">
+              ${
+                consensusList.length
+                  ? `<div class="show-consensus-grid">${consensusList
+                      .slice(0, 5)
+                      .map((cand, pos) =>
+                        showPositionRowHtml(
+                          cand,
+                          pos + 1,
+                          portraitByPersonId,
+                          deck.periodType,
+                        ),
+                      )
+                      .join("")}</div>`
+                  : `<p class="show-empty-board">No film was nominated by more than one voter in this category.</p>`
+              }
+              ${renderShowCalloutsHtml(slide)}
+            </div>`
+          : `<div class="show-compact-grid" style="--voter-cols:${voterCols}">${slide.byPerson
+              .map((p) =>
+                renderShowCompactPersonCard(p, revealed, portraitByPersonId),
+              )
+              .join("")}</div>`
+      }
+    </section>`;
+  }
+
+  function maxStepForSlide(deck, slide) {
+    if (slide.type === "intermission") return slide.mysteries.length;
+    if (slide.type !== "category") return 0;
+    if (deck.revealMode === "eurovision") {
+      return slide.byPerson.length + (slide.ampasBenchmark ? 1 : 0);
+    }
+    if (deck.revealMode === "countdown") {
+      let podiumLen = Math.min(
+        3,
+        (slide.consensusCandidates.length
+          ? slide.consensusCandidates
+          : slide.ranking
+        ).length,
+      );
+      return podiumLen + 1;
+    }
+    return 2;
+  }
+
+  function revealButtonLabel(deck, slide, step) {
+    let maxStep = maxStepForSlide(deck, slide);
+    if (step >= maxStep) return "Next slide →";
+    if (slide.type === "intermission") {
+      return `Unmask Guess #${step + 1}`;
+    }
+    if (deck.revealMode === "eurovision") {
+      if (step < slide.byPerson.length) {
+        return `Reveal ${slide.byPerson[step].ownerName}’s ballot`;
+      }
+      return "Reveal Oscars & Callouts";
+    }
+    if (deck.revealMode === "countdown") {
+      let podiumLen = Math.min(
+        3,
+        (slide.consensusCandidates.length
+          ? slide.consensusCandidates
+          : slide.ranking
+        ).length,
+      );
+      if (step < podiumLen) {
+        let rank = podiumLen - step;
+        return `Reveal ${placementBadge(rank)}`;
+      }
+      return "Show all ballots & callouts";
+    }
+    return step === 0 ? "Reveal individual rankings" : "Reveal Consensus";
+  }
+
+  async function launchCeremonySlideshow(profiles, slugs, options) {
+    ensureGalaFontsLoaded();
+    document.body.classList.add("ceremony-show-theater");
+    let deck = window.buildCommunityCeremonyDeck(profiles, options);
+    if (!deck.slides.length) {
+      container.innerHTML = `<section class="show-slide show-slide--opening">
+        <p class="eyebrow">Joint Ceremony</p>
+        <h1 class="show-opening-title">No shared ceremony yet</h1>
+        <p class="show-opening-sub">${escape(deck.reason || "Select a period with at least two participating ballots.")}</p>
+      </section>`;
+      return;
+    }
+    container.innerHTML = `<div class="show-stage-frame"><section class="show-slide show-slide--opening"><p class="eyebrow">Preparing Gala</p><h1 class="show-opening-title">Setting the stage…</h1></section></div>`;
+    let portraitByPersonId = {};
+    try {
+      let lookup = ceremonyRecipientLookupInputs(deck);
+      portraitByPersonId =
+        (await window.fetchCommunityPortraits?.(lookup.ids, lookup.names)) ||
+        {};
+    } catch (err) {
+      console.warn("Community slideshow portraits:", err);
+    }
+
+    let slideIndex = 0;
+    let stepBySlide = deck.slides.map(() => 0);
+
+    function toggleBrowserFullscreen() {
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch?.(() => {});
+      } else {
+        document.documentElement.requestFullscreen?.().catch?.(() => {});
+      }
+    }
+
+    function capturePosterRects() {
+      let map = new Map();
+      container.querySelectorAll("[data-flip-key]").forEach((el) => {
+        if (el instanceof HTMLElement && el.dataset.flipKey) {
+          map.set(el.dataset.flipKey, el.getBoundingClientRect());
+        }
+      });
+      return map;
+    }
+
+    function playPosterShuffle(prevRects) {
+      if (!prevRects || !prevRects.size) return;
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+        return;
+      }
+      let moving = [];
+      container.querySelectorAll("[data-flip-key]").forEach((el, idx) => {
+        if (!(el instanceof HTMLElement) || !el.dataset.flipKey) return;
+        let prev = prevRects.get(el.dataset.flipKey);
+        if (!prev) return;
+        let next = el.getBoundingClientRect();
+        let dx = prev.left - next.left;
+        let dy = prev.top - next.top;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+        el.style.transition = "none";
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        el.style.zIndex = "5";
+        moving.push({ el, delay: (idx % 5) * 40 });
+      });
+      if (!moving.length) return;
+      // Force layout flush so the inverted start positions commit before playing.
+      void container.offsetHeight;
+      window.requestAnimationFrame(() => {
+        moving.forEach(({ el, delay }) => {
+          el.style.transition = `transform 680ms cubic-bezier(0.22, 1, 0.36, 1) ${delay}ms`;
+          el.style.transform = "";
+          let cleanup = () => {
+            el.style.transition = "";
+            el.style.zIndex = "";
+          };
+          el.addEventListener("transitionend", cleanup, { once: true });
+          window.setTimeout(cleanup, 900 + delay);
+        });
+      });
+    }
+
+    function renderCurrent() {
+      let slide = deck.slides[slideIndex];
+      let step = stepBySlide[slideIndex];
+      let maxStep = maxStepForSlide(deck, slide);
+      let isLastSlide = slideIndex === deck.slides.length - 1;
+      let progressPct = Math.round(
+        ((slideIndex + 1) / deck.slides.length) * 100,
+      );
+      container.innerHTML = `<div class="show-shell" data-ceremony-show>
+        <div class="show-progress-bar"><span style="width:${progressPct}%"></span></div>
+        <div class="show-topbar">
+          <div class="show-progress-meta">
+            <span>${slideIndex + 1} / ${deck.slides.length}</span>
+            <select aria-label="Jump to slide" data-show-jump>
+              ${deck.slides
+                .map(
+                  (s, i) =>
+                    `<option value="${i}"${i === slideIndex ? " selected" : ""}>${i + 1}. ${escape(showSlideLabel(s))}</option>`,
+                )
+                .join("")}
+            </select>
+          </div>
+          <div class="show-topbar-actions">
+            <button type="button" class="show-ghost-btn" data-show-fullscreen title="Toggle fullscreen (F)">⛶</button>
+          </div>
+        </div>
+        <div class="show-stage-frame">
+          ${renderShowSlideContent(deck, slide, step, portraitByPersonId)}
+        </div>
+        <button type="button" class="show-edge-arrow show-edge-arrow--prev" data-show-prev aria-label="Previous" title="Back (←)"${slideIndex === 0 && step === 0 ? " disabled" : ""}>‹</button>
+        <button type="button" class="show-edge-arrow show-edge-arrow--next" data-show-advance aria-label="${escape(revealButtonLabel(deck, slide, step))}" title="${escape(revealButtonLabel(deck, slide, step))} (→ / Space)"${isLastSlide && step >= maxStep ? " disabled" : ""}>›</button>
+      </div>`;
+
+      window.wireMediaFlipCards?.(container);
+
+      container
+        .querySelector("[data-show-jump]")
+        ?.addEventListener("change", (e) => {
+          slideIndex = Number(e.target.value) || 0;
+          renderCurrent();
+        });
+      container
+        .querySelector("[data-show-fullscreen]")
+        ?.addEventListener("click", toggleBrowserFullscreen);
+      container
+        .querySelector("[data-show-prev]")
+        ?.addEventListener("click", stepBack);
+      container
+        .querySelector("[data-show-advance]")
+        ?.addEventListener("click", advance);
+      container
+        .querySelector("[data-show-print]")
+        ?.addEventListener("click", () => window.print());
+    }
+
+    function applyInPlaceMatrixReveal(revealed) {
+      let prevRects = capturePosterRects();
+      let slide = deck.slides[slideIndex];
+      container.querySelectorAll(".show-compact-voter").forEach((voterEl) => {
+        voterEl.classList.toggle("show-compact-voter--revealed", revealed);
+        let tag = voterEl.querySelector("[data-voter-tag]");
+        if (tag instanceof HTMLElement) {
+          tag.className = revealed
+            ? "show-compact-win-tag"
+            : "show-compact-count";
+          tag.textContent = revealed
+            ? tag.dataset.winnerLabel || ""
+            : tag.dataset.countLabel || "";
+        }
+        let grid = voterEl.querySelector(".show-compact-poster-grid");
+        if (!grid) return;
+        let cards = Array.from(
+          grid.querySelectorAll(".show-poster-card"),
+        ).filter((el) => el instanceof HTMLElement);
+        cards.sort((a, b) => {
+          let key = revealed ? "placement" : "alphaIndex";
+          return Number(a.dataset[key] || 0) - Number(b.dataset[key] || 0);
+        });
+        cards.forEach((card) => {
+          let isWinner = revealed && Number(card.dataset.placement) === 1;
+          card.classList.toggle("is-winner", isWinner);
+          let badge = card.querySelector(".show-poster-rank-badge");
+          if (badge instanceof HTMLElement) badge.hidden = !revealed;
+          grid.appendChild(card);
+        });
+      });
+      let progressEl = container.querySelector(".ceremony-stage-progress");
+      if (progressEl) {
+        progressEl.textContent = `Category ${slide.categoryIndex + 1} of ${slide.categoryTotal} · ${revealed ? "Rankings Revealed" : "Nominees"}`;
+      }
+      let prevBtn = container.querySelector("[data-show-prev]");
+      if (prevBtn instanceof HTMLButtonElement) {
+        prevBtn.disabled = slideIndex === 0 && stepBySlide[slideIndex] === 0;
+      }
+      let nextBtn = container.querySelector("[data-show-advance]");
+      if (nextBtn instanceof HTMLButtonElement) {
+        let label = revealButtonLabel(deck, slide, stepBySlide[slideIndex]);
+        nextBtn.setAttribute("aria-label", label);
+        nextBtn.title = `${label} (→ / Space)`;
+      }
+      playPosterShuffle(prevRects);
+    }
+
+    let isFlipping = false;
+
+    function transitionMatrixConsensus(direction, nextStep) {
+      let reduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      )?.matches;
+      let outgoing = container.querySelector(
+        direction === "forward" ? ".show-compact-grid" : ".show-consensus-page",
+      );
+      if (reduced || !(outgoing instanceof HTMLElement)) {
+        stepBySlide[slideIndex] = nextStep;
+        renderCurrent();
+        return;
+      }
+      isFlipping = true;
+      outgoing.classList.add(
+        direction === "forward"
+          ? "show-flip-out-forward"
+          : "show-flip-out-back",
+      );
+      window.setTimeout(() => {
+        stepBySlide[slideIndex] = nextStep;
+        renderCurrent();
+        let incoming = container.querySelector(
+          direction === "forward"
+            ? ".show-consensus-page"
+            : ".show-compact-grid",
+        );
+        if (incoming instanceof HTMLElement) {
+          incoming.classList.add(
+            direction === "forward"
+              ? "show-flip-in-forward"
+              : "show-flip-in-back",
+          );
+        }
+        isFlipping = false;
+      }, 230);
+    }
+
+    function advance() {
+      if (isFlipping) return;
+      let slide = deck.slides[slideIndex];
+      let maxStep = maxStepForSlide(deck, slide);
+      if (stepBySlide[slideIndex] < maxStep) {
+        let isMatrixCategory =
+          slide.type === "category" && deck.revealMode === "matrix";
+        if (isMatrixCategory && stepBySlide[slideIndex] === 0) {
+          stepBySlide[slideIndex] = 1;
+          applyInPlaceMatrixReveal(true);
+        } else if (isMatrixCategory && stepBySlide[slideIndex] === 1) {
+          transitionMatrixConsensus("forward", 2);
+        } else {
+          stepBySlide[slideIndex] += 1;
+          renderCurrent();
+        }
+      } else if (slideIndex < deck.slides.length - 1) {
+        slideIndex += 1;
+        renderCurrent();
+      }
+    }
+
+    function stepBack() {
+      if (isFlipping) return;
+      if (stepBySlide[slideIndex] > 0) {
+        let slide = deck.slides[slideIndex];
+        let isMatrixCategory =
+          slide.type === "category" && deck.revealMode === "matrix";
+        if (isMatrixCategory && stepBySlide[slideIndex] === 1) {
+          stepBySlide[slideIndex] = 0;
+          applyInPlaceMatrixReveal(false);
+        } else if (isMatrixCategory && stepBySlide[slideIndex] === 2) {
+          transitionMatrixConsensus("back", 1);
+        } else {
+          stepBySlide[slideIndex] -= 1;
+          renderCurrent();
+        }
+      } else if (slideIndex > 0) {
+        slideIndex -= 1;
+        renderCurrent();
+      }
+    }
+
+    function handleKeydown(event) {
+      if (document.querySelector?.("dialog[open]")) return;
+      let target = event.target;
+      if (target?.closest?.("input, textarea, select, [contenteditable]")) {
+        return;
+      }
+      if (
+        (event.key === " " || event.key === "Enter") &&
+        target?.closest?.("button, a")
+      ) {
+        return;
+      }
+      if (
+        event.key === "ArrowRight" ||
+        event.key === " " ||
+        event.key === "Enter"
+      ) {
+        event.preventDefault?.();
+        advance();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault?.();
+        stepBack();
+      } else if (event.key === "f" || event.key === "F") {
+        event.preventDefault?.();
+        toggleBrowserFullscreen();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeydown);
+    renderCurrent();
+  }
+
+  function renderCeremonyShowSetup(setupIndex, slugs, initialOptions = {}) {
+    let groups = setupIndex.groups || [];
+    let defaultGroup = groups[0] || { periodType: "years", periodKeys: [] };
+    let selectedType = initialOptions.periodType || defaultGroup.periodType;
+    let matchingGroup =
+      groups.find((g) => g.periodType === selectedType) || defaultGroup;
+    let selectedKey =
+      initialOptions.periodKey &&
+      matchingGroup.periodKeys.includes(initialOptions.periodKey)
+        ? initialOptions.periodKey
+        : matchingGroup.periodKeys[0] || "";
+    let state = {
+      periodType: matchingGroup.periodType,
+      periodKey: selectedKey,
+      revealMode: initialOptions.revealMode || "matrix",
+      ampasMode: initialOptions.ampasMode || "benchmark",
+      includeWarmup: initialOptions.includeWarmup !== false,
+      includeIntermission: initialOptions.includeIntermission !== false,
+      includeFinale: initialOptions.includeFinale !== false,
+    };
+
+    function paint() {
+      let readiness = setupIndex.readinessFor(
+        state.periodType,
+        state.periodKey,
+      );
+      let readyCount = readiness.members.filter(
+        (m) => m.categoryCount > 0,
+      ).length;
+      container.innerHTML = `<header class="community-hero community-ceremony-hero">
+        <p class="eyebrow">Joint Ceremony Generator</p>
+        <h1>Generate a joint ceremony slideshow</h1>
+        <p>Pick a period, check everyone’s spoiler-free ballot readiness, and launch a full-screen ceremony deck loading only that period.</p>
+        <a href="community.html">Choose different archives</a>
+      </header>
+      ${
+        groups.length
+          ? `<div class="show-setup-grid">
+              <section class="show-setup-card">
+                <h2>1. Choose a period</h2>
+                ${groups
+                  .map(
+                    (group) => `<div class="show-setup-period-group">
+                      <h3>${escape(COMMUNITY_PERIOD_GROUP_HEADINGS[group.periodType] || group.periodType)}</h3>
+                      <div class="community-period-pills">${group.periodKeys
+                        .map((key) => {
+                          let active =
+                            group.periodType === state.periodType &&
+                            key === state.periodKey;
+                          return `<button type="button" class="community-period-pill${active ? " is-active" : ""}" data-setup-period-type="${escape(group.periodType)}" data-setup-period-key="${escape(key)}">${escape(communityPeriodDisplayLabel(group.periodType, key))}</button>`;
+                        })
+                        .join("")}</div>
+                    </div>`,
+                  )
+                  .join("")}
+              </section>
+              <section class="show-setup-card">
+                <h2>2. Ballot readiness (${escape(communityPeriodDisplayLabel(state.periodType, state.periodKey))})</h2>
+                <p class="show-muted">Spoiler-free check — shows only category and nomination counts, never titles or winners.</p>
+                <table class="show-readiness-table">
+                  <thead><tr><th>Member</th><th>Categories</th><th>Noms</th><th>Status</th></tr></thead>
+                  <tbody>
+                    ${readiness.members
+                      .map((m) => {
+                        let status =
+                          m.categoryCount === 0
+                            ? `<span class="show-status-badge show-status-badge--empty">No ballot yet</span>`
+                            : m.categoryCount >= readiness.totalCategories - 2
+                              ? `<span class="show-status-badge show-status-badge--ready">Ready</span>`
+                              : `<span class="show-status-badge show-status-badge--partial">Partial</span>`;
+                        return `<tr>
+                          <td><strong>${m.isAcademy ? "🏛️ " : ""}${escape(m.ownerName)}</strong></td>
+                          <td>${m.categoryCount} / ${readiness.totalCategories}</td>
+                          <td>${m.nominationCount}</td>
+                          <td>${status}</td>
+                        </tr>`;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </section>
+              <section class="show-setup-card show-setup-card--wide">
+                <h2>3. Show format</h2>
+                <div class="show-options-row">
+                  <fieldset>
+                    <legend>Category reveal style</legend>
+                    <label><input type="radio" name="revealMode" value="matrix"${state.revealMode === "matrix" ? " checked" : ""}> <strong>Compact Matrix</strong> — poster cards for everyone on one screen, flip at once</label>
+                    <label><input type="radio" name="revealMode" value="eurovision"${state.revealMode === "eurovision" ? " checked" : ""}> <strong>Eurovision</strong> — reveal one ballot at a time with a live leaderboard</label>
+                    <label><input type="radio" name="revealMode" value="countdown"${state.revealMode === "countdown" ? " checked" : ""}> <strong>Countdown</strong> — nominee pool, then 🥉 → 🥈 → 🏆</label>
+                  </fieldset>
+                  ${
+                    readiness.hasAcademy
+                      ? `<fieldset>
+                          <legend>🏛️ Oscars handling</legend>
+                          <label><input type="radio" name="ampasMode" value="benchmark"${state.ampasMode === "benchmark" ? " checked" : ""}> <strong>Benchmark only</strong> — separate gold verdict, human-only consensus</label>
+                          <label><input type="radio" name="ampasMode" value="voter"${state.ampasMode === "voter" ? " checked" : ""}> <strong>Equal voter</strong> — Oscars vote with flat nominee weight</label>
+                        </fieldset>`
+                      : ""
+                  }
+                  <fieldset>
+                    <legend>Show acts</legend>
+                    <label><input type="checkbox" name="includeWarmup"${state.includeWarmup ? " checked" : ""}> Act 1: Warm-up stats, rating splits &amp; blind spots</label>
+                    <label><input type="checkbox" name="includeIntermission"${state.includeIntermission ? " checked" : ""}> Halftime: Scoreboard &amp; “Guess Who?” mini-game</label>
+                    <label><input type="checkbox" name="includeFinale"${state.includeFinale ? " checked" : ""}> Act 3: Sweepers, Superlatives &amp; Winners Board</label>
+                  </fieldset>
+                </div>
+                <div class="show-generate-bar">
+                  <button type="button" class="button-primary show-generate-btn" data-generate-ceremony${readyCount < 2 ? " disabled" : ""}>✨ Generate ${escape(communityPeriodDisplayLabel(state.periodType, state.periodKey))} Joint Ceremony</button>
+                  <a class="button-link" href="${escape(ceremonyRunUrl(slugs, state.periodType, state.periodKey))}">Open classic stage instead</a>
+                </div>
+              </section>
+            </div>`
+          : `<div class="detail-empty"><h2>No shared periods yet</h2><p>At least two selected archives need published ballots for the same period.</p></div>`
+      }
+      ${sourceHtml(setupIndex.profiles)}`;
+
+      container.querySelectorAll("[data-setup-period-key]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.periodType = btn.dataset.setupPeriodType;
+          state.periodKey = btn.dataset.setupPeriodKey;
+          paint();
+        });
+      });
+      container.querySelectorAll('input[name="revealMode"]').forEach((el) => {
+        el.addEventListener("change", () => (state.revealMode = el.value));
+      });
+      container.querySelectorAll('input[name="ampasMode"]').forEach((el) => {
+        el.addEventListener("change", () => (state.ampasMode = el.value));
+      });
+      for (let [name, key] of [
+        ["includeWarmup", "includeWarmup"],
+        ["includeIntermission", "includeIntermission"],
+        ["includeFinale", "includeFinale"],
+      ]) {
+        let checkbox = container.querySelector(`input[name="${name}"]`);
+        if (checkbox instanceof HTMLInputElement) {
+          checkbox.addEventListener("change", () => {
+            state[key] = checkbox.checked;
+          });
+        }
+      }
+      container
+        .querySelector("[data-generate-ceremony]")
+        ?.addEventListener("click", () => {
+          let runParams = new URLSearchParams({
+            view: "ceremonyShow",
+            run: "1",
+            profiles: slugs.join(","),
+            periodType: state.periodType,
+            periodKey: state.periodKey,
+            revealMode: state.revealMode,
+            ampasMode: state.ampasMode,
+            includeWarmup: state.includeWarmup ? "1" : "0",
+            includeIntermission: state.includeIntermission ? "1" : "0",
+            includeFinale: state.includeFinale ? "1" : "0",
+          });
+          let url = `community.html?${runParams}`;
+          let opened = window.open(url, "_blank");
+          if (!opened) window.location.href = url;
+        });
+    }
+
+    paint();
+  }
+
   try {
     let params = new URLSearchParams(window.location.search);
     let view = params.get("view") || "";
-    if (
+    if (view === "ceremonyShow") {
+      let slugs = String(params.get("profiles") || "")
+        .split(",")
+        .filter(Boolean);
+      let periodType = params.get("periodType") || "";
+      let periodKey = params.get("periodKey") || "";
+      let showOptions = {
+        periodType: periodType
+          ? window.normalizeAwardPeriodType(periodType)
+          : "",
+        periodKey,
+        revealMode: params.get("revealMode") || "matrix",
+        ampasMode: params.get("ampasMode") || "benchmark",
+        includeWarmup: params.get("includeWarmup") !== "0",
+        includeIntermission: params.get("includeIntermission") !== "0",
+        includeFinale: params.get("includeFinale") !== "0",
+      };
+      if (params.get("run") === "1") {
+        ensureGalaFontsLoaded();
+        document.body.classList.add("ceremony-show-theater");
+        container.innerHTML = `<section class="show-slide show-slide--opening"><p class="eyebrow">Preparing Gala</p><h1 class="show-opening-title">Loading ${escape(periodKey || "ceremony")}…</h1></section>`;
+        let profiles =
+          (await window.fetchSupabaseCeremonyProfiles?.(
+            slugs,
+            showOptions.periodType || "years",
+            showOptions.periodKey,
+          )) ||
+          (await fetchSelectedProfiles(slugs, (done, total) => {
+            container.innerHTML = `<section class="show-slide show-slide--opening"><p class="eyebrow">Preparing Gala</p><h1 class="show-opening-title">Loading archives… (${done} / ${total})</h1></section>`;
+          }));
+        await launchCeremonySlideshow(profiles, slugs, showOptions);
+      } else {
+        container.innerHTML = `<div class="detail-empty"><h1>Checking ballot readiness…</h1></div>`;
+        let setupIndex = await window.fetchSupabaseCommunitySetupIndex(slugs);
+        renderCeremonyShowSetup(setupIndex, slugs, showOptions);
+      }
+    } else if (
       view === "compare" ||
       view === "ceremony" ||
       view === "ceremonyPicker"
@@ -683,7 +1922,9 @@
       let slugs = String(params.get("profiles") || "")
         .split(",")
         .filter(Boolean);
-      let profiles = await fetchSelectedProfiles(slugs);
+      let profiles = await fetchSelectedProfiles(slugs, (done, total) => {
+        container.innerHTML = `<div class="detail-empty"><h1>Loading archives… (${done} / ${total})</h1></div>`;
+      });
       if (view === "compare") renderComparison(profiles);
       else if (view === "ceremonyPicker") renderCeremonyPicker(profiles, slugs);
       else await renderCeremony(profiles, slugs);

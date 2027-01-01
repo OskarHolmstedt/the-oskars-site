@@ -945,6 +945,9 @@
     community: [
       "src/core/canonical-data.js",
       "src/core/state.js",
+      "src/domain/category-order.js",
+      "src/domain/awards.js",
+      "src/domain/posters.js",
       "src/domain/community.js",
       "src/ui/posters.js",
       "src/ui/detail-scaffold.js",

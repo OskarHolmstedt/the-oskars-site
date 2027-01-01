@@ -247,3 +247,93 @@ window.renderPosterAttribution = function () {
   slot.innerHTML =
     'Image source: <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.';
 };
+
+const MEDIA_FLIP_ICON =
+  '<svg class="media-flip-card-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9a8 8 0 0 1 13.7-3.5L20 8"></path><path d="M20 4v4h-4"></path><path d="M20 15a8 8 0 0 1-13.7 3.5L4 16"></path><path d="M4 20v-4h4"></path></svg>';
+
+/**
+ * Renders a 2:3 flippable media card that swaps between a front and back image
+ * (such as a film poster and its recipient portrait).
+ * @param {Object} [options] Flip card faces, variant, trigger, and labels.
+ * @param {{url: string, alt: string}} [options.front] Front face image metadata.
+ * @param {{url: string, alt: string}} [options.back] Back face image metadata.
+ * @param {string} [options.variant] Presentation variant (`card`, `winner`, ...).
+ * @param {'hover'|'action'} [options.trigger] Hover-with-click-pin (`hover`) or click-only (`action`).
+ * @param {string} [options.flipLabel] Accessible label when showing the front face.
+ * @param {string} [options.unflipLabel] Accessible label when showing the back face.
+ * @param {string} [options.classes] Additional CSS classes for the flip button.
+ * @param {boolean} [options.priority] Whether the front image loads with high fetch priority.
+ * @returns {string} Flippable media card HTML, or empty string if either face lacks a URL.
+ */
+window.renderMediaFlipCard = function (options = {}) {
+  let front = options.front;
+  let back = options.back;
+  if (!front?.url || !back?.url) return "";
+  let escape = window.pageEscape || defaultPosterEscape;
+  let variant = options.variant || "card";
+  let trigger = options.trigger === "action" ? "action" : "hover";
+  let flipLabel = String(options.flipLabel || "Flip card").trim();
+  let unflipLabel = String(options.unflipLabel || "Flip card back").trim();
+  let frontImgAttrs = options.priority
+    ? 'fetchpriority="high" decoding="async"'
+    : 'loading="lazy" decoding="async"';
+  let classes = [
+    "film-poster",
+    `film-poster--${variant}`,
+    "media-flip-card",
+    `media-flip-card--${trigger}`,
+    ...String(options.classes || "")
+      .split(/\s+/)
+      .filter(Boolean),
+  ].join(" ");
+  return `<button type="button" class="${escape(classes)}" data-media-flip data-flip-label="${escape(flipLabel)}" data-unflip-label="${escape(unflipLabel)}" aria-pressed="false" aria-label="${escape(flipLabel)}" title="${escape(flipLabel)}"><span class="media-flip-card-inner"><span class="media-flip-card-face media-flip-card-face--front"><img src="${escape(front.url)}" alt="${escape(front.alt || "")}" ${frontImgAttrs}></span><span class="media-flip-card-face media-flip-card-face--back"><img src="${escape(back.url)}" alt="${escape(back.alt || "")}" loading="lazy" decoding="async"></span></span><span class="media-flip-card-indicator" aria-hidden="true">${MEDIA_FLIP_ICON}</span></button>`;
+};
+
+/**
+ * Attaches delegated click and pointer-leave handlers for `[data-media-flip]`
+ * cards inside a container so clicking, tapping, or pressing Enter/Space flips
+ * the card cleanly alongside hover.
+ * @param {HTMLElement|Document|null} [root] Container to bind listeners on.
+ */
+window.wireMediaFlipCards = function (root = document) {
+  if (!root || typeof root.addEventListener !== "function") return;
+  let marker =
+    root === document
+      ? document.documentElement
+      : /** @type {HTMLElement} */ (root);
+  if (marker?.dataset?.mediaFlipWired === "true") return;
+  if (marker?.dataset) marker.dataset.mediaFlipWired = "true";
+
+  root.addEventListener("click", (event) => {
+    let target = /** @type {HTMLElement|null} */ (event.target);
+    let button = target?.closest?.("[data-media-flip]");
+    if (!button || !(button instanceof HTMLElement)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    let flipped = button.classList.toggle("is-flipped");
+    button.setAttribute("aria-pressed", flipped ? "true" : "false");
+    let nextLabel = flipped
+      ? button.dataset.unflipLabel || button.dataset.flipLabel
+      : button.dataset.flipLabel;
+    if (nextLabel) {
+      button.setAttribute("aria-label", nextLabel);
+      button.setAttribute("title", nextLabel);
+    }
+    if (!flipped && button.classList.contains("media-flip-card--hover")) {
+      button.dataset.flipSuppressHover = "true";
+    } else {
+      delete button.dataset.flipSuppressHover;
+    }
+  });
+
+  root.addEventListener(
+    "pointerleave",
+    (event) => {
+      let target = /** @type {HTMLElement|null} */ (event.target);
+      if (target?.dataset?.flipSuppressHover) {
+        delete target.dataset.flipSuppressHover;
+      }
+    },
+    true,
+  );
+};
